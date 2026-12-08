@@ -1,0 +1,14 @@
+[package]
+name = "a8051"
+version = "0.1.0"
+edition = "2021"
+description = "8051 assembler producing UBROF object files (IAR a8051 compatible)"
+
+[[bin]]
+name = "a8051"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3

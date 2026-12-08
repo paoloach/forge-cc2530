@@ -1,0 +1,244 @@
+        NAME short_div_shift_test
+
+        EXTERN ?S_DIV_MOD
+        EXTERN ?US_DIV_MOD
+        EXTERN ?S_SHL
+        EXTERN ?US_SHR
+
+        PUBLIC ?V0
+        PUBLIC test_entry
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+?V0:            DS 1
+state:          DS 15
+left_src:       DS 2
+right_src:      DS 2
+shift_src:      DS 1
+shift_guard:    DS 6
+shift_value     EQU shift_guard+2
+res:            DS 4
+vec_ptr:        DS 2
+remaining:      DS 2
+case_parity:    DS 1
+pair_parity:    DS 1
+
+        RSEG TEST_X:XDATA:NOROOT(0)
+dummy_x:        DS 1
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:        MOV SP,#0x07
+        MOV DPTR,#vectors
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        MOV case_parity,#0
+        MOV pair_parity,#0
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+main_loop:
+        LCALL load_vector
+        LCALL run_all
+        INC pair_parity
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        MOV A,remaining
+        ORL A,remaining+1
+        JNZ main_loop
+main_done:
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+load_vector:
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        MOV R0,#left_src
+        MOV R2,#2
+        LCALL copy_code_to_i
+        MOV R0,#right_src
+        MOV R2,#2
+        LCALL copy_code_to_i
+        MOV R0,#shift_src
+        MOV R2,#1
+        LCALL copy_code_to_i
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        RET
+
+copy_code_to_i:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R2,copy_code_to_i
+        RET
+
+run_all:
+        LCALL init_regs
+        MOV R0,left_src
+        MOV R1,left_src+1
+        MOV R2,right_src
+        MOV R3,right_src+1
+        LCALL ?S_DIV_MOD
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_regs
+        LCALL print_record
+
+        LCALL init_regs
+        MOV R0,left_src
+        MOV R1,left_src+1
+        MOV R2,right_src
+        MOV R3,right_src+1
+        LCALL ?US_DIV_MOD
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_regs
+        LCALL print_record
+
+        LCALL prep_shift
+        MOV A,shift_src
+        LCALL ?S_SHL
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_shift
+        LCALL print_record
+
+        LCALL prep_shift
+        MOV A,shift_src
+        LCALL ?US_SHR
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_shift
+        LCALL print_record
+        LCALL newline
+        RET
+
+init_regs:
+        MOV R1,#0x5A
+        MOV R2,#0x12
+        MOV R3,#0x34
+        MOV R4,#0x56
+        MOV R5,#0x78
+        MOV R6,#0x9A
+        MOV R7,#0xBC
+        MOV B,#0xDE
+        MOV ?V0,#0xA5
+        MOV A,case_parity
+        ADD A,pair_parity
+        ANL A,#7
+        MOV DPTR,#psw_table
+        MOVC A,@A+DPTR
+        MOV PSW,A
+        INC case_parity
+        MOV A,#0x3C
+        MOV DPTR,#0x1234
+        RET
+
+psw_table:
+        DB 0xE4,0x64,0xE0,0x60,0x84,0x04,0x80,0x00
+
+prep_shift:
+        LCALL init_regs
+        MOV shift_guard+0,#0xA5
+        MOV shift_guard+1,#0x5A
+        MOV shift_value,left_src
+        MOV shift_value+1,left_src+1
+        MOV shift_guard+4,#0xC3
+        MOV shift_guard+5,#0x3C
+        MOV R0,#shift_value
+        RET
+
+result_from_regs:
+        MOV res+0,R0
+        MOV res+1,R1
+        MOV res+2,R2
+        MOV res+3,R3
+        RET
+
+result_from_shift:
+        MOV res+0,shift_value
+        MOV res+1,shift_value+1
+        MOV res+2,shift_guard+1
+        MOV res+3,shift_guard+4
+        RET
+
+capture_state:
+        MOV state,A
+        MOV state+1,PSW
+        MOV state+2,R0
+        MOV state+3,R1
+        MOV state+4,R2
+        MOV state+5,R3
+        MOV state+6,R4
+        MOV state+7,R5
+        MOV state+8,R6
+        MOV state+9,R7
+        MOV state+10,B
+        MOV state+11,DPL
+        MOV state+12,DPH
+        MOV A,?V0
+        MOV state+14,A
+        RET
+
+print_record:
+        MOV R0,#res
+        MOV R2,#4
+print_res:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,print_res
+        MOV R0,#state
+        MOV R2,#15
+print_state:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,print_state
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+newline:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+vectors:
+#include "short_div_shift_vectors.inc"
+
+        END test_entry

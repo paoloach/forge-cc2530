@@ -1,0 +1,22 @@
+[package]
+name = "xlink"
+version = "0.1.0"
+edition = "2021"
+description = "Portable 8051 linker compatible with the IAR XLINK command line"
+
+[[bin]]
+name = "xlink"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+
+# The link itself benefits from optimised code even in plain `cargo build`.
+[profile.dev]
+opt-level = 2
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 2

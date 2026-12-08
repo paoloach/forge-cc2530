@@ -1,0 +1,429 @@
+        NAME long_addsub_test
+
+        EXTERN ?L_ADD
+        EXTERN ?L_ADD_X
+        EXTERN ?L_ADD_TO_X
+        EXTERN ?L_SUB
+        EXTERN ?L_SUB_X
+        EXTERN ?L_SUB_FROM_X
+
+        PUBLIC ?V0
+        PUBLIC test_entry
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+?V0:            DS 1
+state:          DS 15
+lhs_src:        DS 4
+rhs_src:        DS 4
+lhs_guard:      DS 10
+lhs             EQU lhs_guard+3
+rhs:            DS 4
+res:            DS 4
+vec_ptr:        DS 2
+remaining:      DS 2
+case_parity:    DS 1
+pair_parity:    DS 1
+alias_ptr:      DS 2
+alias_remaining: DS 1
+alias_delta_index: DS 1
+alias_delta:    DS 1
+
+        RSEG TEST_X:XDATA:NOROOT(0)
+rhs_x:          DS 4
+dest_add:       DS 4
+dest_sub:       DS 4
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x07
+        MOV DPTR,#vectors
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        MOV case_parity,#0
+        MOV pair_parity,#0
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+main_loop:
+        LCALL load_pair
+        LCALL run_all
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        MOV A,remaining
+        ORL A,remaining+1
+        JNZ main_loop
+main_done:
+@@ALIAS_PHASE@@
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+load_pair:
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        MOV R0,#lhs_src
+        MOV R2,#4
+load_lhs:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R2,load_lhs
+        MOV R0,#rhs_src
+        MOV R2,#4
+load_rhs:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R2,load_rhs
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        RET
+
+copy_i_to_x:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        DJNZ R2,copy_i_to_x
+        RET
+
+restore_operands:
+        MOV R0,#lhs_src
+        MOV R1,#lhs
+        MOV R2,#4
+restore_lhs:
+        MOV A,@R0
+        MOV @R1,A
+        INC R0
+        INC R1
+        DJNZ R2,restore_lhs
+        MOV R0,#rhs_src
+        MOV R1,#rhs
+        MOV R2,#4
+restore_rhs:
+        MOV A,@R0
+        MOV @R1,A
+        INC R0
+        INC R1
+        DJNZ R2,restore_rhs
+        MOV R0,#rhs_src
+        MOV DPTR,#rhs_x
+        MOV R2,#4
+        LCALL copy_i_to_x
+        MOV R0,#rhs_src
+        MOV DPTR,#dest_add
+        MOV R2,#4
+        LCALL copy_i_to_x
+        MOV R0,#lhs_src
+        MOV DPTR,#dest_sub
+        MOV R2,#4
+        LCALL copy_i_to_x
+        RET
+
+run_all:
+        MOV A,pair_parity
+        XRL A,#1
+        MOV pair_parity,A
+        MOV case_parity,A
+        LCALL restore_operands
+        LCALL init_regs
+        MOV R0,#lhs
+        MOV R1,#rhs
+        MOV DPTR,#0x1234
+        LCALL ?L_ADD
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_lhs
+        LCALL print_record
+
+        LCALL restore_operands
+        LCALL init_regs
+        MOV R0,#lhs
+        MOV DPTR,#rhs_x
+        LCALL ?L_ADD_X
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_lhs
+        LCALL print_record
+
+        LCALL restore_operands
+        LCALL init_regs
+        MOV R0,#lhs
+        MOV DPTR,#dest_add
+        LCALL ?L_ADD_TO_X
+        MOV state+13,SP
+        LCALL capture_state
+        MOV DPTR,#dest_add
+        LCALL result_from_x
+        LCALL print_record
+
+        LCALL restore_operands
+        LCALL init_regs
+        MOV R0,#lhs
+        MOV R1,#rhs
+        MOV DPTR,#0x5678
+        LCALL ?L_SUB
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_lhs
+        LCALL print_record
+
+        LCALL restore_operands
+        LCALL init_regs
+        MOV R0,#lhs
+        MOV DPTR,#rhs_x
+        LCALL ?L_SUB_X
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_lhs
+        LCALL print_record
+
+        LCALL restore_operands
+        LCALL init_regs
+        MOV R0,#rhs
+        MOV DPTR,#dest_sub
+        LCALL ?L_SUB_FROM_X
+        MOV state+13,SP
+        LCALL capture_state
+        MOV DPTR,#dest_sub
+        LCALL result_from_x
+        LCALL print_record
+        RET
+
+init_regs:
+        MOV R1,#0x5A
+        MOV R2,#0x12
+        MOV R3,#0x34
+        MOV R4,#0x56
+        MOV R5,#0x78
+        MOV R6,#0x9A
+        MOV R7,#0xBC
+        MOV B,#0xDE
+        MOV ?V0,#0xA5
+        MOV A,case_parity
+        XRL A,#1
+        MOV case_parity,A
+        JZ init_even
+        MOV PSW,#0xE4
+        RET
+init_even:
+        MOV PSW,#0x64
+        RET
+
+result_from_lhs:
+        MOV R0,#lhs
+        MOV R1,#res
+        MOV R2,#4
+result_lhs_loop:
+        MOV A,@R0
+        MOV @R1,A
+        INC R0
+        INC R1
+        DJNZ R2,result_lhs_loop
+        RET
+
+result_from_x:
+        MOV R1,#res
+        MOV R2,#4
+result_x_loop:
+        MOVX A,@DPTR
+        MOV @R1,A
+        INC DPTR
+        INC R1
+        DJNZ R2,result_x_loop
+        RET
+
+capture_state:
+        MOV state,A
+        MOV state+1,PSW
+        MOV state+2,R0
+        MOV state+3,R1
+        MOV state+4,R2
+        MOV state+5,R3
+        MOV state+6,R4
+        MOV state+7,R5
+        MOV state+8,R6
+        MOV state+9,R7
+        MOV state+10,B
+        MOV state+11,DPL
+        MOV state+12,DPH
+        MOV A,?V0
+        MOV state+14,A
+        RET
+
+print_record:
+        MOV R0,#res
+        MOV R2,#4
+print_res:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,print_res
+        MOV R0,#state
+        MOV R2,#15
+print_state:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,print_state
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+
+alias_phase:
+        MOV DPTR,#alias_pairs
+        MOV alias_ptr,DPL
+        MOV alias_ptr+1,DPH
+        MOV alias_remaining,#ALIAS_PAIR_COUNT
+alias_pair_loop:
+        LCALL alias_load_pair
+        MOV alias_delta_index,#0
+alias_delta_loop:
+        MOV DPTR,#alias_deltas
+        MOV A,alias_delta_index
+        MOVC A,@A+DPTR
+        MOV alias_delta,A
+
+        LCALL set_guard_and_restore
+        LCALL init_regs
+        MOV R0,#lhs
+        MOV A,#lhs
+        ADD A,alias_delta
+        MOV R1,A
+        MOV DPTR,#0x1234
+        LCALL ?L_ADD
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_lhs
+        LCALL print_record
+        LCALL newline
+
+        LCALL set_guard_and_restore
+        LCALL init_regs
+        MOV R0,#lhs
+        MOV A,#lhs
+        ADD A,alias_delta
+        MOV R1,A
+        MOV DPTR,#0x5678
+        LCALL ?L_SUB
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_lhs
+        LCALL print_record
+        LCALL newline
+
+        INC alias_delta_index
+        MOV A,alias_delta_index
+        CJNE A,#ALIAS_DELTA_COUNT,alias_delta_loop
+
+        DJNZ alias_remaining,alias_pair_loop
+        RET
+
+alias_load_pair:
+        MOV DPL,alias_ptr
+        MOV DPH,alias_ptr+1
+        MOV R0,#lhs_src
+        MOV R2,#4
+alias_load_lhs:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R2,alias_load_lhs
+        MOV R0,#rhs_src
+        MOV R2,#4
+alias_load_rhs:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R2,alias_load_rhs
+        MOV alias_ptr,DPL
+        MOV alias_ptr+1,DPH
+        RET
+
+set_guard_and_restore:
+        MOV lhs_guard+0,#0x5A
+        MOV lhs_guard+1,#0x5A
+        MOV lhs_guard+2,#0x5A
+        MOV lhs_guard+3,#0x5A
+        MOV lhs_guard+4,#0x5A
+        MOV lhs_guard+5,#0x5A
+        MOV lhs_guard+6,#0x5A
+        MOV lhs_guard+7,#0x5A
+        MOV lhs_guard+8,#0x5A
+        MOV lhs_guard+9,#0x5A
+        LCALL restore_operands
+        RET
+
+newline:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+ALIAS_DELTA_COUNT EQU 7
+ALIAS_PAIR_COUNT EQU 8
+
+alias_deltas:
+        DB 0xFD,0xFE,0xFF,0x00,0x01,0x02,0x03
+
+alias_pairs:
+        DB 0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00
+        DB 0x01,0x00,0x00,0x00, 0x01,0x00,0x00,0x00
+        DB 0xFF,0xFF,0xFF,0xFF, 0x01,0x00,0x00,0x00
+        DB 0xFF,0xFF,0xFF,0x7F, 0x01,0x00,0x00,0x00
+        DB 0x00,0x00,0x00,0x80, 0xFF,0xFF,0xFF,0xFF
+        DB 0xFF,0x00,0x00,0x00, 0x01,0x00,0x00,0x00
+        DB 0x78,0x56,0x34,0x12, 0x21,0x43,0x65,0x87
+        DB 0x01,0x01,0x01,0x01, 0x10,0x10,0x10,0x10
+
+
+vectors:
+#include "long_addsub_vectors.inc"
+
+        END test_entry

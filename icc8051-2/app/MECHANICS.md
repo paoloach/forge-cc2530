@@ -1,0 +1,259 @@
+# icc8051 (Rust) — how the original behaves and what this rebuild does
+
+Original: IAR C/C++ Compiler V10.20.1.5333 for 8051 (`icc8051_.exe`, 17 MB, EDG front end).
+Evidence: two runs of the original on the test command file (`ref/run1`, `ref/run2`, made with
+`--IDE2 -f run1.tmp/run2.tmp`, identical to `EW957A.tmp` except the output folders), the
+original's runtime-library sources (`8051/src/lib/*.s51`) and Ghidra pseudo-code where an
+address is given.
+
+## What changes between two runs of the original (ref/run1 vs ref/run2)
+- Console (`--IDE2`): only the paths of the command file and of the output files.
+- `.s51` / `.lst`: only the date/time in the header and the paths in "Command line",
+  "List file", "Object file". Generated code is byte-identical.
+- `.r51`: identical on the same day; across days byte 5 (day of month, `t_beg_pgm` date) and
+  the 2-byte checksum at the end change.
+
+## Command line and option files (observed)
+- `-f file`: split like a shell line; quotes are removed and text glued to a closing quote is
+  part of the argument (`"C:\dir"\` → `C:\dir\`); `//` and `/* */` comments are skipped
+  (`f8wCoord.cfg`).
+- Header "Command line": every argument as given, quoted only when it contains a space;
+  each option file as `-f <path> (<its arguments>)`, no parentheses when it is empty
+  (`f8wZCL.cfg`); `--IDE2/--IDE3` are not shown. Word-wrapped at 79 columns with an 8-space
+  indent after the comment prefix (`//` in .s51, `#` in .lst).
+- Header date: `28/Nov/2026  06:40:39`, right-aligned to column 79.
+- `Dptr setup = 1,16` from `--dptr=16,1` (count, size swapped).
+- `Calling convention = xdata reentrant` (underscore → space).
+
+## IDE protocol `--IDE2` (observed, ref/run1.stdout; CRLF line ends, last line without newline)
+Each record: `$$TOOL_BEGIN $$VERSION "2" <body> $$TOOL_END ` + CRLF, finally ` $$TOOL_EXIT`.
+Order: `$$DEP_BEGIN $$FILEPATH` for each option file (top one first), the banner as four
+`$$MSG_BEGIN $$MSG_POS "0" "0" "0" "0" $$TYPE "2" $$TXT_BEGIN "…\n"` records (empty line,
+product, copyright, licence), one DEP per file opened by the preprocessor in first-open order
+(normalised path), `$$OUT_BEGIN` for .s51, .lst, .r51, then `" \n"`, the memory lines, `"\n"`,
+`Errors: none`, `Warnings: none`. Backslash, quote and newline are escaped. `--IDE3` uses
+version "3" (and adds `$$INC_BEGIN` records in the original).
+Diagnostics: `$$MSG_POS "line" "col" "line" "col" $$TYPE "11" $$TAG "Pe020" $$FILEPATH …`
+(10 warning, 11 error, 12 fatal). Failure to write: tag `Ms003`
+"could not open file "…" for writing" (observed in a failed run).
+
+## Memory and segment summaries (observed)
+`" 3 179 bytes of HUGECODE memory"`: thousands grouped with a space, numbers right-aligned to
+the widest, memory names padded to the longest, sorted by name; "byte " (padded) for 1 when
+others are plural. Segment list in the .lst/.s51 end: `bytes in segment NAME`, sorted (ASCII).
+Memory of a segment: BANKED_CODE → HUGECODE, BANK_RELAYS/XDATA_ID → CODE, XDATA_* → XDATA.
+The list-file segment header text comes from function 0x873330
+("In  segment X, align N, keep-with-next" / ", root").
+
+## Predefined macros
+`src/predef.txt` is the original's `--predef_macros` output for the Z-Stack model
+(captured in the earlier project); `__DATA_MODEL__`, `__CODE_MODEL__`,
+`__CALLING_CONVENTION__`, `__CONSTANT_LOCATION__` are set from the options
+(tiny 0, small 1, large 2…; near 1, banked 2, far 3; … xdata_reentrant 4; data 0, data_rom 1,
+code 2). Plain `char` is unsigned. System headers: `<8051>\inc\clib\` then `<8051>\inc\`
+(found relative to the program, `--system_include_dir`, `ICC8051_INC`, or the standard
+IAR folder). `#include "…"` searches the including file's folder first, then `-I` folders.
+
+## Types (IAR 8051)
+char 1, short/int 2, long/long long 4, all alignment 1, little-endian data.
+Enums use the smallest type that holds all values, preferring signed (observed: an enum
+member is written with one MOVX in afRegisterExtended). Pointers: `__xdata`/`__code` 2 bytes,
+`__idata`/`__pdata`/`__data` 1 byte, `__generic` 3 bytes (low, high, memory tag:
+0x00 xdata, 0x01 idata, 0x80 code — `iar_generic_ptr.s51`). Default pointer memory in the
+large model: `__xdata` (`__DEF_PTR_MEM__`). Function pointers 2 bytes; for banked functions
+they hold the address of the relay `??f::?relay`.
+
+## Calling convention: banked code, xdata reentrant (observed in ref/run1 AF.s51)
+- Parameters, in order, take the first free registers: 1 byte R1..R5; 2 bytes R3:R2 then
+  R5:R4; 3 bytes (generic pointer) R3:R2:R1; 4 bytes R5:R4:R3:R2. The rest go on the xdata
+  stack, pushed last-first so the first stack parameter is at the lowest address; the caller
+  removes them with `?DEALLOC_XSTACK8` (afIncomingData → afBuildMSGIncoming: 12 bytes;
+  osal_memcpy: generic `src` pushed as 3 bytes).
+- Return: 1 byte R1, 2 bytes R3:R2, 3 bytes R3:R2:R1, 4 bytes R5:R4:R3:R2.
+- Callee saves R6, R7, VB, the virtual registers it uses, and DPTR:
+  `MOV A,#-(n+8)` / `LCALL ?BANKED_ENTER_XDATA` … `MOV R7,#n` / `LJMP ?BANKED_LEAVE_XDATA`
+  (`iar_stack_enter_leave.s51`: A = −(registers + 8) for banked, +7 for `__near_func`).
+- Calls to banked functions: `LCALL ??f::?relay`; each defined banked function gets a relay
+  in BANK_RELAYS: `LCALL ?BDISPATCH` + `DC24 f`. `__near_func` (Z-Stack `ROOT`) functions
+  are called directly and use `?FUNC_ENTER_XDATA`/`?FUNC_LEAVE_XDATA`.
+- Locals: `?ALLOC_XSTACK8` (A = −size), addressed with `?XSTACK_DISP0_8` (DPTR = XSP + A),
+  freed with `?DEALLOC_XSTACK8` (`iar_stack.s51`). Indirect calls: DPTR = pointer,
+  `LCALL ?CALL_IND`.
+- Arithmetic helpers: `?US_DIV_MOD`/`?S_DIV_MOD` (R1:R0 / R3:R2), `?UL_DIV_MOD`,
+  `?L_DIV_MOD`, `?L_MUL` (R0/R1 point to IDATA operands), generic access
+  `?C_GPTR_LOAD`/`?C_GPTR_STORE` (R3:R2:R1).
+
+## Data placement (observed)
+Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDATA_I` (DS) +
+`XDATA_ID` initializer `?<Initializer for x>` (emitted after the code) +
+`REQUIRE __INIT_XDATA_I`; code in `BANKED_CODE:HUGECODE`, relays in
+`BANK_RELAYS:CODE:REORDER`. String literals: `XDATA_ROM_C` (estimated name for
+`--place_constants=data_rom`; not present in AF.c).
+
+## What this rebuild does differently
+- **Generated code is optimised, but not with IAR's exact choices.** Like the original, scalar
+  locals and parameters whose address is never taken live in the virtual registers ?V0..
+  (the most used first, up to nr_virtual_regs − 6 bytes); char arithmetic and comparisons are
+  done at 8 bits when C allows it; `x op= c` works at the width of x; constants and register
+  variables are loaded straight into argument registers; pointers held in registers load DPTR
+  directly; a peephole pass removes back-and-forth moves and jumps over jumps. IAR's
+  cross-call subroutines (?SubroutineN), inlining and its exact register allocation are not
+  reproduced, so code stays larger (AF.c 5 650 vs 3 179 bytes of HUGECODE, zcl_genericapp.c
+  1 528 vs 698, hal_key.c 772 vs 397) and the size lines of the summary differ.
+- Values are computed in R2..R5; temporaries use the remaining virtual registers, then the
+  xdata frame.
+- **Tree rewrites before code generation (`src/merge.rs`, at -Oh; `ICC_NOMERGE` turns them
+  off)**, matching what the original's listings show:
+  - a constant stored into a bit-field touches only the bytes the field covers, one read,
+    `ANL`/`ORL` with folded constants and one write (`MOV A,#c` when it fills the byte);
+  - a scalar local initialised with a constant (number, or address of a static object) and
+    never changed, address-taken or volatile is replaced by the constant
+    (`halDMADesc_t *ch = &dmaCh0;` → `MOV DPTR,#dmaCh0 + 6`);
+  - `*(&x + k)` (constant index, constant pointer arithmetic) becomes the member `x + k`:
+    a constant place instead of an address computed at run time. Pointer casts are not
+    looked through (a cast may add a `volatile` the types do not record);
+  - consecutive statements that only store into bytes of non-volatile static objects
+    (`x = c`, `x &= c`, `x |= c`, `x = e`/`x |= e` with `e` reading no memory, constants into
+    bit-fields; ints split per byte) are combined into one statement per byte, placed at the
+    last one: `x = (x & A) | O`, or `x = O` when every bit is known (Z-Stack `HAL_DMA_SET_*`,
+    `ZDConfig_UpdateNodeDescriptor`). `do { } while (0)` macro bodies and the live branch of
+    `if (constant)` are opened first (a dead branch with a label is kept). Any other
+    statement (call, read, label...) ends the run.
+  - `volatile` is now recorded for globals, locals, struct members (`has_volatile`) and
+    typedefs; objects that are volatile, `__no_init`, absolute (`@`) or SFRs are never merged.
+- **Selective inlining** (`inline::candidates`): single-use static functions are inlined only when
+  their source-level cost is at most 96, their own locals take at most 24 bytes and the body has no
+  loops or switch. The cost is a deliberately simple weighted AST walk, not a prediction of the
+  generated instructions; the existing combined-locals limit remains 96. `ICC_INLINE_MAX` changes
+  the cost threshold, `ICC_INLINE_ALL` restores the previous inline-all policy and `ICC_INLINE_DBG`
+  reports accepted/rejected candidates with cost, locals and reason. On GenericApp this reduced the
+  module total from 137 637 to 136 775 and the real link from 235 026 to 234 722 bytes of CODE.
+- Locals and register parameters that nothing refers to get no frame space.
+- **Light frame** (like the original's `PUSH DPL / PUSH DPH` functions): a function that,
+  once optimized, uses no virtual register, R6, R7 or VB, has no frame and no stack
+  parameters, and calls only C functions (relays or names; runtime routines are not
+  trusted) saves just DPTR, and ends with `LJMP ?ICC_POPDPTR_B` (`_F` near): a shared stub
+  `POP DPH / POP DPL / LJMP ?BRET` (`RET`). `ICC_NOLIGHT` turns it off.
+- **Increments by one** (`opt::inc_dec`, `ICC_NOINCDEC` off): `MOV A,x / ADD A,#1 / MOV x,A`
+  → `INC x` (`DEC x` for `ADD A,#0xff` or `CLR C / SUBB A,#1`), plus `MOV A,x` when A is
+  read after; x a register, virtual register, B, DPL or DPH, never an SFR (`INC P1` reads
+  the latch). The 16-bit branch forms (`INC lo / MOV A,lo / JNZ / INC hi`, and the
+  decrement) exist but are opt-in (`ICC_INC16`): on Z-Stack they cost more than the
+  cross-called ADD/ADDC sequences they replace, and their label splits the block.
+- **Register allocation after generation** (`opt::vregs_to_regs`, `ICC_NOREGALLOC` off):
+  after `use_r6_r7`, each remaining virtual register byte whose value never meets a call or
+  another live value in one of R0..R5 is moved there (classic interference on the liveness
+  of `analyze`: one written while the other is alive, a copy between them excepted, both
+  alive after the frame entry); accesses become register forms (`MOV A,Rn`, `INC Rn`...).
+  Its webs (reaching definitions joined by uses) are computed and tried through the unused
+  `?V31`; webs read by opaque instructions, address-taken registers (`MOV R0,#?Vn`), inline
+  assembly, interrupt functions and `DJNZ` loops are left alone. By default the whole
+  register moves at once; web by web (`ICC_RAWEBS`) and sharing R6/R7 (`ICC_RA67`) work but
+  measured worse on Z-Stack (code less alike for the cross calls).
+- `call_info` knows from the runtime sources what `?BANKED_ENTER_XDATA`/`?FUNC_ENTER_XDATA`
+  (reads A, keeps R1..R5; changes A, C, R0, R6, DPTR), `?PUSH_XSTACK_I_*`, `?US_DIV_MOD`,
+  `?S_DIV_MOD` and `?CALL_IND` read and change, instead of treating them as opaque.
+- **R6/R7 across arithmetic runtimes** (`ICC_NOR67RUNTIME` disables this extension only, not the
+  existing `use_r6_r7` or its original runtime whitelist): `?US_DIV_MOD`, `?S_DIV_MOD`,
+  `?UL_DIV_MOD`, `?L_DIV_MOD` and `?L_MUL` are admitted to `keeps_r67`. The evidence is in the
+  runtime sources for the CLib model in use: `iar_short.s51:51-113,156-253` touches only A, B,
+  C and R0..R3, including every signed path through the unsigned division; `iar_long.s51:685-821`
+  exchanges and pushes R7/R6 on entry and pops/restores both on the single exit;
+  `iar_long.s51:895-967` delegates signed long division to that routine and to `?L_NEG`/`?L_NEG_R1`
+  (`iar_long.s51:1078-1096,1207-1225`), none of which names R6/R7; and the whole multiply body
+  (`iar_long.s51:97-271`) preserves them while saving/restoring its R2/R3 temporaries. `?L_MOV_X`
+  also preserves them (`iar_long.s51:6634-6649`) but is not admitted because this generator does
+  not emit it. Other runtimes remain barriers.
+  With the extension enabled, `call_info` describes the three long routines as reading R0/R1 and
+  the IDATA operands and changing A, B, C, R0/R1 and those operands. Since a call does not encode
+  which virtual registers R0/R1 address, all VREGS are conservatively read and overwritten; R2..R7
+  and DPTR stay live. The flag also restores the old opaque descriptions for these three routines,
+  making the A/B comparison include both parts of the extension. `r67runtime.c` covers volatile
+  signed/unsigned 16/32-bit division, remainder and 32-bit multiplication with pointers live after
+  the calls. Its active listing assigns pointers to R6/R7 before the arithmetic calls and reloads
+  DPTR from them afterwards; the disabled listing does not. In GenericApp, `osal_ConvertUTCTime`
+  likewise keeps `tm` in R6/R7 across `?UL_DIV_MOD`. GenericApp falls from 135,908 to 135,793
+  module bytes and from 234,037 to 233,905 linked CODE bytes; MyApp falls from 233,797 to 233,688.
+- **More tree rewrites** (`merge.rs`): reads of `const` objects whose initializer is in the
+  unit become constants (`ICC_NOCONSTREAD`; only integer reads of objects whose own type is
+  not a pointer: `const char *p` is not constant); a pointer cast on the address of a local
+  is looked through (`((u8 *)&ticks)[2]` is a constant place); values of integer locals are
+  followed through straight code (`ICC_NOCPROP`): reads become constants, `x++`, `x op= c`
+  and `f(x++)` store constants, values are forgotten at labels, for what loops and switches
+  change, and after `if` unless both branches agree; stores into locals nothing reads any
+  more are then dropped.
+- `gen_bin`: a commutative operation with the constant on the left is turned around
+  (`2 * n` becomes a shift, `ICC_NOSWAP` off).
+- **Promoted unsigned-byte arithmetic** (`ICC_NONARROW` disables both forms): when two operands
+  widened from `unsigned char` (or one widened operand and a constant representable in that type,
+  on either side) are divided or take the remainder, the operation uses the unsigned 8-bit
+  `DIV AB` path and the wider result is zero-extended. This is exact because both results fit in
+  a byte; signed-char operands are excluded. Multiplication is narrowed only by `narrow()` when
+  the expression is explicitly or implicitly truncated to one byte: its low byte is then the same,
+  but a full promoted `int` product (for example `u16 = a * 14`) retains the 16-bit path. Unsigned
+  remainder by a positive power of two also becomes a mask with the constant minus one; signed
+  remainder is never changed into a mask. `arithnarrow.c` checks both full results and truncation,
+  zero extension, constants on either side, unsigned masks and negative signed remainders.
+- **Switch on a byte** (`ICC_NOSWITCH8` off): a promoted byte is compared as a byte, case
+  values it cannot hold are dropped, cases in ascending order with A stepped by `DEC A` /
+  `ADD A,#-d` and `JZ`, like the original (it switches to `?UC_SWITCH_SPARSE` tables for
+  large switches; not done here).
+- **32-bit locals in virtual registers** (`ICC_NOLONGRT` off): `x op= c|g`, `x++`, and
+  comparisons with a constant or an xdata object use the runtime routines on the registers
+  in place (`MOV DPTR,#__Constant_x / MOV R0,#?Vn / LCALL ?L_ADD_X`, `?UL_GE_X`...), with
+  the shared constants in XDATA_ROM_C. On Z-Stack this is about neutral in size (the
+  constants live in flash too).
+- The portable xlink writes the CONST segments (XDATA_ROM_C) into `-Ointel-extended,(XDATA)`:
+  the differential tests now see the constants in xdata.
+- **Recoloring** (`opt::recolor`, opt-in `ICC_RECOLOR_EARLY`): webs of R0..R5 that only
+  generator temporaries use (Rn-form instructions, no implicit use) are moved to other
+  registers to make room for a virtual register's value. Measured on Z-Stack: about 40% of
+  the virtual-register references that stay in `?Vn` are kept out of R0..R5 by temporaries
+  only (the rest live across calls), but moving them saves only ~330 bytes without cross
+  calls and costs ~390 with them (registers that differ make code less alike for the
+  sharing); run after the cross calls it gains next to nothing. What remains of the gap to
+  the original comes from the shape of the generated code itself (values computed in
+  R2..R5 and copied, locals reread from `?Vn`), which the cross calls then compensate.
+- **Tail calls between outlined helpers.** Once outlining and its final peephole pass have
+  finished, an outlined helper ending in `LCALL helper` followed by `RET` jumps directly
+  to the other helper. The pass knows both labels from the current outliner run and keeps
+  the call's address relocation. The callee returns to the first helper's caller, saving
+  one byte of code and two bytes of IDATA stack on that path. `ICC_NOHELPERTAIL` disables it.
+- **Shared XDATA word access.** The module outliner recognizes its two six-byte leaves that
+  load or store an XDATA word through DPTR using R2 for the low byte and R3 for the high
+  byte. Their original MOVX sequence leaves DPTR at the high byte. It emits the matching
+  definition as `PUBWEAK` in `NEAR_CODE` and retargets the generated calls and tail jumps.
+  XLINK can keep one definition of each symbol across modules and code banks.
+  `ICC_NOSHAREXDATA16` disables this pass.
+- **Direct XDATA stack arguments.** For eligible 2- and 4-byte XDATA objects already in the
+  parameter representation, calls use `?PUSH_XSTACK8_X_TWO` or `_FOUR` with the source in
+  DPTR. Named globals and XSTACK frame or incoming locals are eligible when safe. The path
+  requires a single 16-bit DPTR and excludes volatile and explicitly placed globals, ISR
+  code and unoptimized builds. `ICC_NOPUSHXDATA` disables it. On GenericApp the linked CODE
+  size falls from 234,722 to 234,609 bytes.
+- **XDATA block copy.** `copy_block` uses `?MOVE_LONG8_XDATA_XDATA` for 1–255 byte
+  XDATA-to-XDATA copies with a single 16-bit DPTR in optimized non-interrupt functions.
+  Zero-length copies are omitted and larger copies and CODE sources retain the existing
+  loop. `ICC_NORUNTIMECOPY` disables this optimization. GenericApp linked CODE and the
+  module total each fall by 154 bytes. `copyruntime.c` exercises runtime and fallback paths.
+- Linux differential tests: `tools/exectest_linux.sh [--tests tests/exec] [--fuzz N --mem N]`
+  uses an earlier build (`../../bin/icc8051.ref`, at -On) as the reference, the portable xlink
+  (`-Ointel-extended,(SPACE)` support added for this) and the built-in simulator.
+- The .s51 is accepted by the IAR assembler a8051 without errors or warnings (tested).
+- **Object file (.r51):** the native UBROF writer is not finished. Today the object is made by
+  assembling our .s51 with a8051 when it is installed (Windows); on Linux no object is written
+  and an error is reported. The UBROF record layout has been partly decoded (record tags
+  0x01 t_beg_pgm, 0xBD t_version, 0x53 t_aux, 0x54 t_aux_1, 0xC9 t_key_value with 4-byte
+  big-endian lengths, 0xCD t_scoped_name), and `xlib LIST-OBJECT-CODE` dumps of
+  a8051's output (`ref/asm/mine_dump.txt`) are the reference for finishing it.
+- Not supported (error `Ns001`): floating point, interrupt functions, structs returned by
+  value, compound literals, frames over 255 bytes.
+- No licence checks.
+
+- **Compound shifts with a constant count.** For valid constant counts, `<<=` and `>>=` use
+  `shift_const` on the promoted left-hand type while evaluating the destination once. Other
+  counts keep the existing path. `ICC_NOSHIFTASSIGNCONST` disables the optimization. GenericApp
+  changes from 234,455 to 234,404 CODE bytes at link and from 136,542 to 136,386 module bytes.
+  The extended `shiftcomp.c` exercises signed shifts, volatile objects, bitfields, assignment
+  results and destinations with side effects. The 26 execution tests and 800 differential fuzz
+  programs passed in the simulator.

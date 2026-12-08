@@ -1,0 +1,486 @@
+        NAME xload_xstore_test
+
+        EXTERN ?XLOAD_R0123
+        EXTERN ?XLOAD_R2345
+        EXTERN ?XSTORE_R0123
+        EXTERN ?XSTORE_R2345
+        EXTERN ?C_GPTR_LOAD
+
+        PUBLIC ?V0
+        PUBLIC test_entry
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+test_entry:
+        MOV SP,#0x07
+        MOV DPTR,#code_table
+        MOV R6,DPL
+        MOV R7,DPH
+        MOV A,R6
+        LCALL print_hex_byte
+        MOV A,R7
+        LCALL print_hex_byte
+        LCALL newline
+        LCALL init_memory
+        MOV DPTR,#vectors
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+main_loop:
+        LCALL load_vector
+        LCALL run_all
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        MOV A,remaining
+        ORL A,remaining+1
+        JNZ main_loop
+main_done:
+        MOV DPTR,#alias_vectors
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        MOV remaining,#ALIAS_COUNT
+alias_loop:
+        LCALL load_vector
+        LCALL run_alias
+        DJNZ remaining,alias_loop
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+; ---------------------------------------------------------------------------
+; Fixed memory contents used as the source of the generic pointer loads.
+init_memory:
+        MOV R0,#0x80
+        MOV R2,#128
+        MOV A,#7
+im_gdata:
+        MOV @R0,A
+        ADD A,#53
+        INC R0
+        DJNZ R2,im_gdata
+        MOV DPTR,#0x2000
+        MOV R2,#0
+        MOV A,#11
+im_xbuf:
+        MOVX @DPTR,A
+        ADD A,#37
+        INC DPTR
+        DJNZ R2,im_xbuf
+        MOV DPTR,#0xFFFF
+        MOV A,#0x5A
+        MOVX @DPTR,A
+        MOV DPTR,#0x0000
+        MOV A,#0xC3
+        MOVX @DPTR,A
+        MOV DPTR,#0x00FF
+        MOV A,#0x3C
+        MOVX @DPTR,A
+        MOV DPTR,#0x0100
+        MOV A,#0xA5
+        MOVX @DPTR,A
+        RET
+
+; Vector layout: four payload bytes, selector, class.
+load_vector:
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        MOV R0,#payload
+        MOV R2,#4
+lv_payload:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R2,lv_payload
+        CLR A
+        MOVC A,@A+DPTR
+        MOV sel,A
+        INC DPTR
+        CLR A
+        MOVC A,@A+DPTR
+        MOV ptr_cls,A
+        INC DPTR
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        RET
+
+setup_xsrc:
+        MOV DPTR,#xsrc
+        MOV R0,#payload
+        MOV R2,#4
+sxs_loop:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        DJNZ R2,sxs_loop
+        RET
+
+load_regs_0123:
+        MOV R0,payload+0
+        MOV R1,payload+1
+        MOV R2,payload+2
+        MOV R3,payload+3
+        RET
+
+load_regs_2345:
+        MOV R2,payload+0
+        MOV R3,payload+1
+        MOV R4,payload+2
+        MOV R5,payload+3
+        RET
+
+init_regs:
+        MOV R0,#0xC0
+        MOV R1,#0xC1
+        MOV R2,#0xC2
+        MOV R3,#0xC3
+        MOV R4,#0xC4
+        MOV R5,#0xC5
+        MOV R6,#0xC6
+        MOV R7,#0xC7
+        MOV B,#0xC8
+        MOV ?V0,#0xD5
+        MOV A,case_parity
+        XRL A,#1
+        MOV case_parity,A
+        JZ ir_even
+        MOV PSW,#0xC0
+        RET
+ir_even:
+        MOV PSW,#0x00
+        RET
+
+copy_result_0123:
+        MOV res+0,state+2
+        MOV res+1,state+3
+        MOV res+2,state+4
+        MOV res+3,state+5
+        RET
+
+copy_result_2345:
+        MOV res+0,state+4
+        MOV res+1,state+5
+        MOV res+2,state+6
+        MOV res+3,state+7
+        RET
+
+result_from_x:
+        MOV DPTR,#xdest
+        MOV R1,#res
+        MOV R2,#4
+rfx_loop:
+        MOVX A,@DPTR
+        MOV @R1,A
+        INC DPTR
+        INC R1
+        DJNZ R2,rfx_loop
+        RET
+
+setup_gptr:
+        MOV A,sel
+        CJNE A,#0,sg1
+        MOV A,payload+0
+        ANL A,#0x3F
+        MOV ptr_lo,A
+        MOV ptr_hi,#0x20
+        RET
+sg1:    CJNE A,#1,sg2
+        MOV ptr_lo,#0xFF
+        MOV ptr_hi,#0x20
+        RET
+sg2:    CJNE A,#2,sg3
+        MOV ptr_lo,#0xFF
+        MOV ptr_hi,#0xFF
+        RET
+sg3:    CJNE A,#3,sg4
+        MOV ptr_lo,#0x00
+        MOV ptr_hi,#0x00
+        RET
+sg4:    CJNE A,#4,sg5
+        MOV ptr_lo,#0xFF
+        MOV ptr_hi,#0x00
+        RET
+sg5:    CJNE A,#5,sg6
+        MOV ptr_lo,#0x00
+        MOV ptr_hi,#0x01
+        RET
+sg6:    CJNE A,#6,sg7
+        MOV A,payload+1
+        ORL A,#0x80
+        MOV ptr_lo,A
+        MOV ptr_hi,#0xAB
+        RET
+sg7:    CJNE A,#7,sg8
+        MOV ptr_lo,#0xFF
+        MOV ptr_hi,#0xAB
+        RET
+sg8:    CJNE A,#8,sg9
+        MOV A,payload+2
+        ANL A,#0x07
+        MOV ptr_lo,A
+        MOV ptr_hi,#0xAB
+        RET
+sg9:    CJNE A,#9,sg10
+        MOV A,payload+3
+        ANL A,#0x07
+        ADD A,#0x08
+        MOV ptr_lo,A
+        MOV ptr_hi,#0xAB
+        RET
+sg10:   CJNE A,#10,sg11
+        MOV DPTR,#code_table
+        MOV A,DPL
+        ADD A,payload+0
+        MOV ptr_lo,A
+        MOV A,DPH
+        ADDC A,#0
+        MOV ptr_hi,A
+        RET
+sg11:   MOV DPTR,#code_table
+        MOV A,DPL
+        ADD A,#0xFF
+        MOV ptr_lo,A
+        MOV A,DPH
+        ADDC A,#0
+        MOV ptr_hi,A
+        RET
+
+set_ptr_regs:
+        MOV R1,ptr_lo
+        MOV R2,ptr_hi
+        MOV R3,ptr_cls
+        RET
+
+run_all:
+        ; ?XLOAD_R0123
+        LCALL setup_xsrc
+        LCALL init_regs
+        MOV DPTR,#xsrc
+        LCALL ?XLOAD_R0123
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL copy_result_0123
+        LCALL print_record
+
+        ; ?XLOAD_R2345
+        LCALL setup_xsrc
+        LCALL init_regs
+        MOV DPTR,#xsrc
+        LCALL ?XLOAD_R2345
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL copy_result_2345
+        LCALL print_record
+
+        ; ?XSTORE_R0123
+        LCALL init_regs
+        LCALL load_regs_0123
+        MOV DPTR,#xdest
+        LCALL ?XSTORE_R0123
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_x
+        LCALL print_record
+
+        ; ?XSTORE_R2345
+        LCALL init_regs
+        LCALL load_regs_2345
+        MOV DPTR,#xdest
+        LCALL ?XSTORE_R2345
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL result_from_x
+        LCALL print_record
+
+        ; ?C_GPTR_LOAD
+        LCALL setup_gptr
+        LCALL init_regs
+        MOV DPTR,#0xDEAD
+        LCALL set_ptr_regs
+        LCALL ?C_GPTR_LOAD
+        MOV state+13,SP
+        LCALL capture_state
+        MOV res+0,state+0
+        MOV res+1,#0
+        MOV res+2,#0
+        MOV res+3,#0
+        LCALL print_record
+        RET
+
+; Round trip: store the payload, load it back and compare through the
+; differential image. Both long and 0..3 register windows are exercised.
+run_alias:
+        LCALL init_regs
+        LCALL load_regs_0123
+        MOV DPTR,#xdest
+        LCALL ?XSTORE_R0123
+        LCALL init_regs
+        MOV DPTR,#xdest
+        LCALL ?XLOAD_R0123
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL copy_result_0123
+        LCALL print_record
+
+        LCALL init_regs
+        LCALL load_regs_2345
+        MOV DPTR,#xdest
+        LCALL ?XSTORE_R2345
+        LCALL init_regs
+        MOV DPTR,#xdest
+        LCALL ?XLOAD_R2345
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL copy_result_2345
+        LCALL print_record
+        RET
+
+capture_state:
+        MOV state,A
+        MOV state+1,PSW
+        MOV state+2,R0
+        MOV state+3,R1
+        MOV state+4,R2
+        MOV state+5,R3
+        MOV state+6,R4
+        MOV state+7,R5
+        MOV state+8,R6
+        MOV state+9,R7
+        MOV state+10,B
+        MOV state+11,DPL
+        MOV state+12,DPH
+        MOV A,?V0
+        MOV state+14,A
+        RET
+
+print_record:
+        MOV R0,#res
+        MOV R2,#4
+pr_res:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,pr_res
+        MOV R0,#state
+        MOV R2,#15
+pr_state:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,pr_state
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+newline:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+        RSEG GDATA_I:IDATA:NOROOT(0)
+gdata:          DS 128
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+?V0:            DS 1
+state:          DS 15
+payload:        DS 4
+ptr_lo:         DS 1
+ptr_hi:         DS 1
+ptr_cls:        DS 1
+sel:            DS 1
+vec_ptr:        DS 2
+remaining:      DS 2
+case_parity:    DS 1
+res:            DS 4
+
+        RSEG TEST_X:XDATA:NOROOT(0)
+xbuf:           DS 256
+xsrc:           DS 4
+xdest:          DS 4
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+; 256 byte table read through the CODE class of the generic pointer.
+code_table:
+        DB 0x03,0x20,0x3D,0x5A,0x77,0x94,0xB1,0xCE,0xEB,0x08,0x25,0x42
+        DB 0x5F,0x7C,0x99,0xB6,0xD3,0xF0,0x0D,0x2A,0x47,0x64,0x81,0x9E
+        DB 0xBB,0xD8,0xF5,0x12,0x2F,0x4C,0x69,0x86,0xA3,0xC0,0xDD,0xFA
+        DB 0x17,0x34,0x51,0x6E,0x8B,0xA8,0xC5,0xE2,0xFF,0x1C,0x39,0x56
+        DB 0x73,0x90,0xAD,0xCA,0xE7,0x04,0x21,0x3E,0x5B,0x78,0x95,0xB2
+        DB 0xCF,0xEC,0x09,0x26,0x43,0x60,0x7D,0x9A,0xB7,0xD4,0xF1,0x0E
+        DB 0x2B,0x48,0x65,0x82,0x9F,0xBC,0xD9,0xF6,0x13,0x30,0x4D,0x6A
+        DB 0x87,0xA4,0xC1,0xDE,0xFB,0x18,0x35,0x52,0x6F,0x8C,0xA9,0xC6
+        DB 0xE3,0x00,0x1D,0x3A,0x57,0x74,0x91,0xAE,0xCB,0xE8,0x05,0x22
+        DB 0x3F,0x5C,0x79,0x96,0xB3,0xD0,0xED,0x0A,0x27,0x44,0x61,0x7E
+        DB 0x9B,0xB8,0xD5,0xF2,0x0F,0x2C,0x49,0x66,0x83,0xA0,0xBD,0xDA
+        DB 0xF7,0x14,0x31,0x4E,0x6B,0x88,0xA5,0xC2,0xDF,0xFC,0x19,0x36
+        DB 0x53,0x70,0x8D,0xAA,0xC7,0xE4,0x01,0x1E,0x3B,0x58,0x75,0x92
+        DB 0xAF,0xCC,0xE9,0x06,0x23,0x40,0x5D,0x7A,0x97,0xB4,0xD1,0xEE
+        DB 0x0B,0x28,0x45,0x62,0x7F,0x9C,0xB9,0xD6,0xF3,0x10,0x2D,0x4A
+        DB 0x67,0x84,0xA1,0xBE,0xDB,0xF8,0x15,0x32,0x4F,0x6C,0x89,0xA6
+        DB 0xC3,0xE0,0xFD,0x1A,0x37,0x54,0x71,0x8E,0xAB,0xC8,0xE5,0x02
+        DB 0x1F,0x3C,0x59,0x76,0x93,0xB0,0xCD,0xEA,0x07,0x24,0x41,0x5E
+        DB 0x7B,0x98,0xB5,0xD2,0xEF,0x0C,0x29,0x46,0x63,0x80,0x9D,0xBA
+        DB 0xD7,0xF4,0x11,0x2E,0x4B,0x68,0x85,0xA2,0xBF,0xDC,0xF9,0x16
+        DB 0x33,0x50,0x6D,0x8A,0xA7,0xC4,0xE1,0xFE,0x1B,0x38,0x55,0x72
+        DB 0x8F,0xAC,0xC9,0xE6
+vectors:
+#include "xload_xstore_vectors.inc"
+
+ALIAS_COUNT EQU 12
+alias_vectors:
+        DB 0x00,0x00,0x00,0x00, 0x00,0x00
+        DB 0xFF,0xFF,0xFF,0xFF, 0x01,0x00
+        DB 0x55,0xAA,0x55,0xAA, 0x02,0x01
+        DB 0xAA,0x55,0xAA,0x55, 0x03,0x02
+        DB 0x01,0x02,0x04,0x08, 0x04,0x03
+        DB 0x10,0x20,0x40,0x80, 0x05,0x80
+        DB 0xDE,0xAD,0xBE,0xEF, 0x06,0x81
+        DB 0x12,0x34,0x56,0x78, 0x07,0xFE
+        DB 0x78,0x56,0x34,0x12, 0x08,0xFF
+        DB 0x80,0x40,0x20,0x10, 0x09,0x7F
+        DB 0x00,0xFF,0x00,0xFF, 0x0A,0x80
+        DB 0xFF,0x00,0xFF,0x00, 0x0B,0x81
+
+        END test_entry

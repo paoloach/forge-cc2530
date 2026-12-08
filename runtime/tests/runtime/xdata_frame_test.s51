@@ -1,0 +1,1035 @@
+        NAME xdata_frame_test
+
+; Differential harness for the second half of phase 2, group 6:
+;   ?FUNC_ENTER_XDATA / ?FUNC_LEAVE_XDATA
+;   ?INTERRUPT_ENTER_XSP / ?INTERRUPT_LEAVE_XSP
+;
+; The same object (plus the compiled C probe) is linked once against the IAR
+; CLib (reference) and once against runtime/src/xdata_stack.s51 and
+; runtime/src/move_long8.s51 (candidate).  Every vector runs a synthetic
+; frame scenario and prints, on two lines, a fixed 140 byte record:
+;   64 bytes around the frame base (the frame and its guards),
+;   32 bytes of the compiled probe's XDATA (fixed at 0x1f00),
+;   A, PSW, R0-R7, B, DPL, DPH, SP, ?XSP low/high, ?VB, ?V0..?V15, EA,
+;   8 IDATA bytes below SP, the case id and the interrupt counter.
+; Bytes are printed as hex through xdata 0x7000; writing 1 to 0x7001 stops
+; the simulator.  The frame base comes from the vector, so no link-dependent
+; address is ever printed.
+
+        EXTERN ?FUNC_ENTER_XDATA
+        EXTERN ?FUNC_LEAVE_XDATA
+        EXTERN ?INTERRUPT_ENTER_XSP
+        EXTERN ?INTERRUPT_LEAVE_XSP
+        EXTERN ?ALLOC_XSTACK8
+        EXTERN ?DEALLOC_XSTACK8
+
+        EXTERN xdata_probe_run
+        EXTERN xdata_probe_isr
+        EXTERN xdata_probe_input
+        EXTERN xdata_probe_value
+        EXTERN xdata_probe_bias
+
+        PUBLIC test_entry
+        PUBLIC ?V0
+        PUBLIC ?V1
+        PUBLIC ?V2
+        PUBLIC ?V3
+        PUBLIC ?V4
+        PUBLIC ?V5
+        PUBLIC ?V6
+        PUBLIC ?V7
+        PUBLIC ?V8
+        PUBLIC ?V9
+        PUBLIC ?V10
+        PUBLIC ?V11
+        PUBLIC ?V12
+        PUBLIC ?V13
+        PUBLIC ?V14
+        PUBLIC ?V15
+        PUBLIC ?VB
+        PUBLIC ?XSP
+        PUBLIC __INIT_XDATA_Z
+        PUBLIC vectors
+        PUBLIC dead_func_body
+        PUBLIC dead_irq_body
+        PUBLIC func_enter_after
+        PUBLIC func_leave_after
+        PUBLIC func_seq_after
+        PUBLIC irq_enter_after
+        PUBLIC irq_leave_after
+        PUBLIC irq_seq_after
+        PUBLIC nest_func_outer_after
+        PUBLIC nest_func_inner_after
+        PUBLIC nest_irq_outer_after
+        PUBLIC nest_irq_inner_after
+        PUBLIC fii_irq_after
+        PUBLIC fii_func_after
+        PUBLIC alloc_after
+        PUBLIC isr_main_after
+        PUBLIC isr_entry
+        PUBLIC probe_run_after
+        PUBLIC probe_isr_after
+
+; The module under test declares ?XSP, ?VB and ?V0 EXTERN.  Keep them in
+; DATA at 0x20 (outside the register banks and outside the IDATA stack).
+        RSEG VREG:DATA:NOROOT(0)
+?V0:    DS 1
+?V1:    DS 1
+?V2:    DS 1
+?V3:    DS 1
+?V4:    DS 1
+?V5:    DS 1
+?V6:    DS 1
+?V7:    DS 1
+?V8:    DS 1
+?V9:    DS 1
+?V10:   DS 1
+?V11:   DS 1
+?V12:   DS 1
+?V13:   DS 1
+?V14:   DS 1
+?V15:   DS 1
+?VB:    DS 1
+?XSP:   DS 2
+
+; Harness scratch, IDATA 0x48..0x7f.  The scenario stack starts at 0xe0 or
+; above; the fill pattern covers 0x80..0xff.  Keeping all of this out of
+; 0x35/0x36 leaves the main loop's LCALL return address alone.
+        RSEG TEST_I:IDATA:NOROOT(0)
+nv1:            DS 1
+nv2:            DS 1
+neg1:           DS 1
+neg2:           DS 1
+neg1irq:        DS 1
+neg2irq:        DS 1
+sp_base:        DS 1
+alloc_sz:       DS 1
+isr_nv:         DS 1
+isr_neg:        DS 1
+isr_count:      DS 1
+saved_a:        DS 1
+caseval:        DS 1
+seed:           DS 1
+base_lo:        DS 1
+base_hi:        DS 1
+psw_val:        DS 1
+tgt_lo:         DS 1
+tgt_hi:         DS 1
+probe_val:      DS 1
+probe_blo:      DS 1
+probe_bhi:      DS 1
+st_a:           DS 1
+st_psw:         DS 1
+st_r0:          DS 1
+st_r1:          DS 1
+st_r2:          DS 1
+st_r3:          DS 1
+st_r4:          DS 1
+st_r5:          DS 1
+st_r6:          DS 1
+st_r7:          DS 1
+st_b:           DS 1
+st_dpl:         DS 1
+st_dph:         DS 1
+st_sp:          DS 1
+st_xsp:         DS 2
+st_ea:          DS 1
+st_stack:       DS 8
+vec_ptr:        DS 2
+remaining:      DS 2
+tmp:            DS 1
+tmp2:           DS 1
+
+; Vector field offsets.  A vector is 46 bytes; the driver fills them and
+; substitutes the count placeholders below.
+CASE            EQU 0
+NV1V            EQU 1
+NV2V            EQU 2
+XSPL            EQU 3
+XSPH            EQU 4
+EAREG           EQU 5
+PSWI            EQU 6
+R0V             EQU 7
+R1V             EQU 8
+R2V             EQU 9
+R3V             EQU 10
+R4V             EQU 11
+R5V             EQU 12
+R6V             EQU 13
+R7V             EQU 14
+BV              EQU 15
+DPLL            EQU 16
+DPHH            EQU 17
+V0V             EQU 18
+VBV             EQU 34
+SPV             EQU 35
+ALLOCV          EQU 36
+ISRNV           EQU 37
+SAVEDV          EQU 38
+SEED            EQU 39
+BASEL           EQU 40
+BASEH           EQU 41
+PROBEVALV       EQU 42
+PROBEBLV        EQU 43
+PROBEBHV        EQU 44
+RESERVED        EQU 45
+
+        RSEG RESET:CODE
+        LJMP test_entry
+
+; Timer-0 vector used by the simulator's XDATA 0x7002 interrupt request.
+        RSEG IVECT:CODE
+        LJMP isr_entry
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x34
+        MOV PSW,#0
+        MOV vec_ptr,#LOW(vectors)
+        MOV vec_ptr+1,#HIGH(vectors)
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+main_loop:
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+        LCALL run_case
+        MOV A,vec_ptr
+        ADD A,#46
+        MOV vec_ptr,A
+        MOV A,vec_ptr+1
+        ADDC A,#0
+        MOV vec_ptr+1,A
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        SJMP main_loop
+main_done:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+; Read one vector byte.  A = offset (0..45), returns A = byte.
+get_vec:
+        MOV tmp2,A
+        PUSH DPL
+        PUSH DPH
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        MOV A,tmp2
+        MOVC A,@A+DPTR
+        POP DPH
+        POP DPL
+        RET
+
+; Load the vector's DPTR into the call context.
+load_dptr:
+        MOV A,#DPLL
+        LCALL get_vec
+        MOV DPL,A
+        MOV A,#DPHH
+        LCALL get_vec
+        MOV DPH,A
+        RET
+
+; Set up everything except SP.  SP changes only after prepare has returned,
+; so the return address of prepare itself stays on the harness stack.
+prepare:
+        MOV PSW,#0
+        MOV isr_count,#0
+        MOV A,#CASE
+        LCALL get_vec
+        MOV caseval,A
+        MOV A,#NV1V
+        LCALL get_vec
+        MOV nv1,A
+        MOV A,#NV2V
+        LCALL get_vec
+        MOV nv2,A
+        MOV A,nv1
+        CPL A
+        INC A
+        ADD A,#0xF9
+        MOV neg1,A
+        MOV A,nv2
+        CPL A
+        INC A
+        ADD A,#0xF9
+        MOV neg2,A
+        MOV A,nv1
+        CPL A
+        INC A
+        ADD A,#0xF3
+        MOV neg1irq,A
+        MOV A,nv2
+        CPL A
+        INC A
+        ADD A,#0xF3
+        MOV neg2irq,A
+        MOV A,#SPV
+        LCALL get_vec
+        MOV sp_base,A
+        MOV A,#ALLOCV
+        LCALL get_vec
+        MOV alloc_sz,A
+        MOV A,#ISRNV
+        LCALL get_vec
+        MOV isr_nv,A
+        CPL A
+        INC A
+        ADD A,#0xF3
+        MOV isr_neg,A
+        MOV A,#SAVEDV
+        LCALL get_vec
+        MOV saved_a,A
+        MOV A,#SEED
+        LCALL get_vec
+        MOV seed,A
+        MOV A,#BASEL
+        LCALL get_vec
+        MOV base_lo,A
+        MOV A,#BASEH
+        LCALL get_vec
+        MOV base_hi,A
+        MOV A,#PROBEVALV
+        LCALL get_vec
+        MOV probe_val,A
+        MOV A,#PROBEBLV
+        LCALL get_vec
+        MOV probe_blo,A
+        MOV A,#PROBEBHV
+        LCALL get_vec
+        MOV probe_bhi,A
+
+        MOV A,#XSPL
+        LCALL get_vec
+        MOV ?XSP,A
+        MOV A,#XSPH
+        LCALL get_vec
+        MOV ?XSP+1,A
+        MOV A,#VBV
+        LCALL get_vec
+        MOV ?VB,A
+
+; ?V0..?V15 = seed, seed+1, ... so every frame has distinguishable vregs.
+        MOV R0,#?V0
+        MOV R2,#16
+        MOV A,seed
+        MOV R1,A
+vreg_loop:
+        MOV A,R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        DJNZ R2,vreg_loop
+
+; Fill IDATA 0x80..0xff with a vector-dependent pattern.  The scenario stack
+; starts at 0xe0 or above, so the bytes below SP that the record captures are
+; deterministic before the call.
+        MOV R0,#0x80
+        MOV R2,#128
+        MOV A,seed
+        ADD A,#0x3b
+        MOV R1,A
+fill_idata:
+        MOV A,R1
+        MOV @R0,A
+        ADD A,#0x1b
+        MOV R1,A
+        INC R0
+        DJNZ R2,fill_idata
+
+; Fill the 64 byte frame window at base-32 with guards.
+        MOV A,base_lo
+        CLR C
+        SUBB A,#32
+        MOV DPL,A
+        MOV A,base_hi
+        SUBB A,#0
+        MOV DPH,A
+        MOV R0,#0
+        MOV R2,#64
+        MOV A,seed
+        ADD A,#0x55
+        MOV R1,A
+fill_window:
+        MOV A,R0
+        XRL A,R1
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R2,fill_window
+
+; PSW from the vector index; remember the value for preloaded IRQ frames.
+        MOV A,#PSWI
+        LCALL get_vec
+        ANL A,#0x0f
+        MOV DPTR,#psw_table
+        MOVC A,@A+DPTR
+        MOV psw_val,A
+        MOV PSW,A
+
+        MOV A,#R0V
+        LCALL get_vec
+        MOV R0,A
+        MOV A,#R1V
+        LCALL get_vec
+        MOV R1,A
+        MOV A,#R2V
+        LCALL get_vec
+        MOV R2,A
+        MOV A,#R3V
+        LCALL get_vec
+        MOV R3,A
+        MOV A,#R4V
+        LCALL get_vec
+        MOV R4,A
+        MOV A,#R5V
+        LCALL get_vec
+        MOV R5,A
+        MOV A,#R6V
+        LCALL get_vec
+        MOV R6,A
+        MOV A,#R7V
+        LCALL get_vec
+        MOV R7,A
+        MOV A,#BV
+        LCALL get_vec
+        MOV B,A
+        MOV A,#DPLL
+        LCALL get_vec
+        MOV DPL,A
+        MOV A,#DPHH
+        LCALL get_vec
+        MOV DPH,A
+        MOV A,#EAREG
+        LCALL get_vec
+        JZ ea_clear
+        SETB 0xaf
+        SJMP ea_done
+ea_clear:
+        CLR 0xaf
+ea_done:
+        RET
+
+; Preload a FUNC_LEAVE frame at BASE.  Writes R6, ?VB, the vregs, R7, the
+; target return address and the old DPTR.
+write_func_frame:
+        MOV DPL,base_lo
+        MOV DPH,base_hi
+        MOV A,#R6V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#VBV
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV R0,#?V0
+        MOV R2,nv1
+wff_vreg:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        DJNZ R2,wff_vreg
+        MOV A,#R7V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,tgt_lo
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,tgt_hi
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#DPLL
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#DPHH
+        LCALL get_vec
+        MOVX @DPTR,A
+        RET
+
+; Preload an INTERRUPT_LEAVE frame at BASE: R0..R3, vregs, R4..R7, DPH,
+; DPL, PSW, ?VB, B.
+write_irq_frame:
+        MOV DPL,base_lo
+        MOV DPH,base_hi
+        MOV A,#R0V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#R1V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#R2V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#R3V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV R0,#?V0
+        MOV R2,nv1
+wif_vreg:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        DJNZ R2,wif_vreg
+        MOV A,#R4V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#R5V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#R6V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#R7V
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#DPHH
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#DPLL
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,psw_val
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#VBV
+        LCALL get_vec
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#BV
+        LCALL get_vec
+        MOVX @DPTR,A
+        RET
+
+run_case:
+        LCALL prepare
+        MOV A,sp_base
+        MOV SP,A
+        MOV A,caseval
+        RL A
+        MOV tmp2,A
+        MOV DPTR,#case_table
+        MOVC A,@A+DPTR
+        MOV tmp,A
+        MOV A,tmp2
+        INC A
+        MOVC A,@A+DPTR
+        MOV DPH,A
+        MOV A,tmp
+        MOV DPL,A
+        MOV A,#0
+        JMP @A+DPTR
+
+case_table:
+        DW do_func_enter
+        DW do_func_leave
+        DW do_func_seq
+        DW do_irq_enter
+        DW do_irq_leave
+        DW do_irq_seq
+        DW do_func_nest2
+        DW do_irq_nest2
+        DW do_func_in_irq
+        DW do_alloc_in_func
+        DW do_isr_live
+        DW do_probe
+
+do_func_enter:
+        LCALL load_dptr
+        MOV A,#LOW(dead_func_body)
+        PUSH ACC
+        MOV A,#HIGH(dead_func_body)
+        PUSH ACC
+        MOV A,neg1
+        LCALL ?FUNC_ENTER_XDATA
+func_enter_after:
+        LCALL capture_state
+        LCALL print_record
+        LCALL print_record
+        LJMP run_done
+
+do_func_leave:
+        LCALL load_dptr
+        MOV A,#LOW(func_leave_after)
+        MOV tgt_lo,A
+        MOV A,#HIGH(func_leave_after)
+        MOV tgt_hi,A
+        LCALL write_func_frame
+        MOV A,base_lo
+        MOV ?XSP,A
+        MOV A,base_hi
+        MOV ?XSP+1,A
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?FUNC_LEAVE_XDATA
+func_leave_after:
+        LCALL capture_state
+        LCALL print_record
+        LCALL print_record
+        LJMP run_done
+
+do_func_seq:
+        LCALL load_dptr
+        MOV A,#LOW(func_seq_after)
+        PUSH ACC
+        MOV A,#HIGH(func_seq_after)
+        PUSH ACC
+        MOV A,neg1
+        LCALL ?FUNC_ENTER_XDATA
+func_seq_mid:
+        LCALL capture_state
+        LCALL print_record
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?FUNC_LEAVE_XDATA
+func_seq_after:
+        LCALL capture_state
+        LCALL print_record
+        LJMP run_done
+
+do_irq_enter:
+        LCALL load_dptr
+        MOV A,#LOW(dead_irq_body)
+        PUSH ACC
+        MOV A,#HIGH(dead_irq_body)
+        PUSH ACC
+        MOV A,saved_a
+        PUSH ACC
+        MOV A,neg1irq
+        LCALL ?INTERRUPT_ENTER_XSP
+irq_enter_after:
+        LCALL capture_state
+        LCALL print_record
+        LCALL print_record
+        LJMP run_done
+
+do_irq_leave:
+        LCALL load_dptr
+        MOV A,#LOW(irq_leave_after)
+        MOV tgt_lo,A
+        MOV A,#HIGH(irq_leave_after)
+        MOV tgt_hi,A
+        LCALL write_irq_frame
+        MOV A,#LOW(irq_leave_after)
+        PUSH ACC
+        MOV A,#HIGH(irq_leave_after)
+        PUSH ACC
+        MOV A,saved_a
+        PUSH ACC
+        MOV A,base_lo
+        MOV ?XSP,A
+        MOV A,base_hi
+        MOV ?XSP+1,A
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?INTERRUPT_LEAVE_XSP
+irq_leave_after:
+        LCALL capture_state
+        LCALL print_record
+        LCALL print_record
+        LJMP run_done
+
+do_irq_seq:
+        LCALL load_dptr
+        MOV A,#LOW(irq_seq_after)
+        PUSH ACC
+        MOV A,#HIGH(irq_seq_after)
+        PUSH ACC
+        MOV A,saved_a
+        PUSH ACC
+        MOV A,neg1irq
+        LCALL ?INTERRUPT_ENTER_XSP
+irq_seq_mid:
+        LCALL capture_state
+        LCALL print_record
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?INTERRUPT_LEAVE_XSP
+irq_seq_after:
+        LCALL capture_state
+        LCALL print_record
+        LJMP run_done
+
+do_func_nest2:
+        LCALL load_dptr
+        MOV A,#LOW(nest_func_outer_after)
+        PUSH ACC
+        MOV A,#HIGH(nest_func_outer_after)
+        PUSH ACC
+        MOV A,neg1
+        LCALL ?FUNC_ENTER_XDATA
+nest_func_outer_enter:
+        LCALL capture_state
+        LCALL print_record
+        LCALL load_dptr
+        MOV A,#LOW(nest_func_inner_after)
+        PUSH ACC
+        MOV A,#HIGH(nest_func_inner_after)
+        PUSH ACC
+        MOV A,neg2
+        LCALL ?FUNC_ENTER_XDATA
+nest_func_inner_enter:
+        MOV A,nv2
+        MOV R7,A
+        LJMP ?FUNC_LEAVE_XDATA
+nest_func_inner_after:
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?FUNC_LEAVE_XDATA
+nest_func_outer_after:
+        LCALL capture_state
+        LCALL print_record
+        LJMP run_done
+
+do_irq_nest2:
+        LCALL load_dptr
+        MOV A,#LOW(nest_irq_outer_after)
+        PUSH ACC
+        MOV A,#HIGH(nest_irq_outer_after)
+        PUSH ACC
+        MOV A,saved_a
+        PUSH ACC
+        MOV A,neg1irq
+        LCALL ?INTERRUPT_ENTER_XSP
+nest_irq_outer_enter:
+        LCALL capture_state
+        LCALL print_record
+        LCALL load_dptr
+        MOV A,#LOW(nest_irq_inner_after)
+        PUSH ACC
+        MOV A,#HIGH(nest_irq_inner_after)
+        PUSH ACC
+        MOV A,saved_a
+        PUSH ACC
+        MOV A,neg2irq
+        LCALL ?INTERRUPT_ENTER_XSP
+nest_irq_inner_enter:
+        MOV A,nv2
+        MOV R7,A
+        LJMP ?INTERRUPT_LEAVE_XSP
+nest_irq_inner_after:
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?INTERRUPT_LEAVE_XSP
+nest_irq_outer_after:
+        LCALL capture_state
+        LCALL print_record
+        LJMP run_done
+
+do_func_in_irq:
+        LCALL load_dptr
+        MOV A,#LOW(fii_irq_after)
+        PUSH ACC
+        MOV A,#HIGH(fii_irq_after)
+        PUSH ACC
+        MOV A,saved_a
+        PUSH ACC
+        MOV A,neg1irq
+        LCALL ?INTERRUPT_ENTER_XSP
+fii_irq_enter:
+        LCALL capture_state
+        LCALL print_record
+        LCALL load_dptr
+        MOV A,#LOW(fii_func_after)
+        PUSH ACC
+        MOV A,#HIGH(fii_func_after)
+        PUSH ACC
+        MOV A,neg2
+        LCALL ?FUNC_ENTER_XDATA
+fii_func_enter:
+        MOV A,nv2
+        MOV R7,A
+        LJMP ?FUNC_LEAVE_XDATA
+fii_func_after:
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?INTERRUPT_LEAVE_XSP
+fii_irq_after:
+        LCALL capture_state
+        LCALL print_record
+        LJMP run_done
+
+do_alloc_in_func:
+        LCALL load_dptr
+        MOV A,#LOW(alloc_after)
+        PUSH ACC
+        MOV A,#HIGH(alloc_after)
+        PUSH ACC
+        MOV A,neg1
+        LCALL ?FUNC_ENTER_XDATA
+alloc_enter:
+        LCALL capture_state
+        LCALL print_record
+        CLR A
+        CLR C
+        SUBB A,alloc_sz
+        LCALL ?ALLOC_XSTACK8
+        MOV A,alloc_sz
+        LCALL ?DEALLOC_XSTACK8
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?FUNC_LEAVE_XDATA
+alloc_after:
+        LCALL capture_state
+        LCALL print_record
+        LJMP run_done
+
+do_isr_live:
+        LCALL load_dptr
+        MOV A,#LOW(isr_main_after)
+        PUSH ACC
+        MOV A,#HIGH(isr_main_after)
+        PUSH ACC
+        MOV A,neg1
+        LCALL ?FUNC_ENTER_XDATA
+isr_main_enter:
+        SETB 0xaf
+        MOV DPTR,#0x7002
+        MOV A,#0x0b
+        MOVX @DPTR,A
+        ; The simulator may delay the request by up to about 1200 instructions
+        ; after an earlier interrupt; spin until the ISR has run, so a late
+        ; interrupt can never land inside the printer.
+isr_wait:
+        MOV A,isr_count
+        JZ isr_wait
+isr_mid:
+        LCALL capture_state
+        LCALL print_record
+        MOV A,nv1
+        MOV R7,A
+        LJMP ?FUNC_LEAVE_XDATA
+isr_main_after:
+        LCALL capture_state
+        LCALL print_record
+        LJMP run_done
+
+isr_entry:
+        PUSH ACC
+        MOV A,isr_neg
+        LCALL ?INTERRUPT_ENTER_XSP
+        INC isr_count
+        MOV DPTR,#0x7002
+        CLR A
+        MOVX @DPTR,A
+        MOV A,#0
+        LCALL ?DEALLOC_XSTACK8
+        MOV A,isr_nv
+        MOV R7,A
+        LJMP ?INTERRUPT_LEAVE_XSP
+
+do_probe:
+        MOV DPTR,#xdata_probe_input
+        MOV R0,#0
+        MOV R2,#8
+        MOV A,seed
+        MOV R1,A
+probe_fill:
+        MOV A,R0
+        XRL A,R1
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R2,probe_fill
+        MOV DPTR,#xdata_probe_value
+        MOV A,probe_val
+        MOVX @DPTR,A
+        MOV DPTR,#xdata_probe_bias
+        MOV A,probe_blo
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,probe_bhi
+        MOVX @DPTR,A
+        MOV A,#DPLL
+        LCALL get_vec
+        MOV DPL,A
+        MOV A,#DPHH
+        LCALL get_vec
+        MOV DPH,A
+        LCALL xdata_probe_run
+probe_run_after:
+        LCALL capture_state
+        LCALL print_record
+        MOV A,seed
+        LCALL xdata_probe_isr
+probe_isr_after:
+        LCALL capture_state
+        LCALL print_record
+        LJMP run_done
+
+run_done:
+        MOV SP,#0x36
+        RET
+
+capture_state:
+        MOV st_a,A
+        MOV st_psw,PSW
+        MOV st_r0,R0
+        MOV st_r1,R1
+        MOV st_r2,R2
+        MOV st_r3,R3
+        MOV st_r4,R4
+        MOV st_r5,R5
+        MOV st_r6,R6
+        MOV st_r7,R7
+        MOV st_b,B
+        MOV st_dpl,DPL
+        MOV st_dph,DPH
+        MOV A,SP
+        CLR C
+        SUBB A,#2
+        MOV st_sp,A
+        MOV PSW,#0
+        MOV st_xsp,?XSP
+        MOV st_xsp+1,?XSP+1
+        CLR A
+        MOV C,0xaf
+        RLC A
+        MOV st_ea,A
+        MOV A,st_sp
+        CLR C
+        SUBB A,#8
+        MOV R0,A
+        MOV R1,#st_stack
+        MOV R2,#8
+cap_stack:
+        MOV A,@R0
+        MOV @R1,A
+        INC R0
+        INC R1
+        DJNZ R2,cap_stack
+        RET
+
+print_record:
+        MOV A,base_lo
+        CLR C
+        SUBB A,#32
+        MOV R0,A
+        MOV A,base_hi
+        SUBB A,#0
+        MOV R1,A
+        MOV R2,#64
+        LCALL print_xwindow
+
+        MOV R0,#0x00
+        MOV R1,#0x1f
+        MOV R2,#32
+        LCALL print_xwindow
+
+        MOV R0,#st_a
+        MOV R2,#14
+        LCALL print_bytes
+        MOV A,st_xsp
+        LCALL print_hex_byte
+        MOV A,st_xsp+1
+        LCALL print_hex_byte
+        MOV A,?VB
+        LCALL print_hex_byte
+        MOV R0,#?V0
+        MOV R2,#16
+        LCALL print_bytes
+        MOV A,st_ea
+        LCALL print_hex_byte
+        MOV R0,#st_stack
+        MOV R2,#8
+        LCALL print_bytes
+        MOV A,caseval
+        LCALL print_hex_byte
+        MOV A,isr_count
+        LCALL print_hex_byte
+
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+print_xwindow:
+        MOV DPL,R0
+        MOV DPH,R1
+        MOVX A,@DPTR
+        MOV tmp,A
+        INC R0
+        MOV A,R0
+        JNZ print_xwindow_no_hi
+        INC R1
+print_xwindow_no_hi:
+        MOV A,tmp
+        LCALL print_hex_byte
+        DJNZ R2,print_xwindow
+        RET
+
+print_bytes:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,print_bytes
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0f
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0f
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+psw_table:
+        DB 0xE4,0x64,0xE0,0x60,0x84,0x04,0x80,0x00
+        DB 0xEC,0x6C,0xE8,0x68,0xF4,0x74,0xFC,0x7C
+
+; Placeholders never executed; their addresses are recorded in the frames.
+dead_func_body:
+        SJMP dead_func_body
+dead_irq_body:
+        SJMP dead_irq_body
+
+; The test supplies a local startup initializer so the reference link does not
+; pull the IAR CSTARTUP module (which would need main and ?BCALL).
+__INIT_XDATA_Z:
+        RET
+
+vectors:
+#include "xdata_frame_vectors.inc"
+
+        END test_entry

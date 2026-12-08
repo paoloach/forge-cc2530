@@ -1,0 +1,1772 @@
+        NAME switch_dispatch_test
+
+        EXTERN ?US_SWITCH_DENSE
+        EXTERN ?UC_SWITCH_SPARSE
+        PUBLIC ?V0
+        PUBLIC test_entry
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+?V0:            DS 1
+sel16:          DS 2
+rec:            DS 2
+state:          DS 15
+vec_ptr:        DS 2
+remaining:      DS 2
+cur_variant:    DS 1
+cur_case:       DS 1
+case_parity:    DS 1
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x07
+        MOV DPTR,#vectors
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+        MOV case_parity,#0
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+main_loop:
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        CLR A
+        MOVC A,@A+DPTR
+        MOV sel16,A
+        INC DPTR
+        CLR A
+        MOVC A,@A+DPTR
+        MOV sel16+1,A
+        INC DPTR
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        LJMP phase0
+main_next:
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        MOV A,remaining
+        ORL A,remaining+1
+        JNZ main_loop
+main_done:
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+init_regs:
+        MOV R1,#0x5A
+        MOV R2,#0x12
+        MOV R3,#0x34
+        MOV R4,#0x56
+        MOV R5,#0x78
+        MOV R6,#0x9A
+        MOV R7,#0xBC
+        MOV B,#0xDE
+        MOV ?V0,#0xA5
+        MOV A,case_parity
+        ANL A,#7
+        MOV DPTR,#psw_table
+        MOVC A,@A+DPTR
+        MOV PSW,A
+        INC case_parity
+        MOV DPTR,#0x1234
+        MOV R0,#sel16
+        MOV A,#0x3C
+        RET
+
+psw_table:
+        DB 0xE4,0x64,0xE0,0x60,0x84,0x04,0x80,0x00
+
+emit:
+        MOV rec+0,cur_variant
+        MOV rec+1,cur_case
+        MOV R0,#rec
+        MOV R2,#17
+emit_loop:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,emit_loop
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+CAPTURE MACRO
+        MOV state+0,A
+        MOV state+1,PSW
+        MOV state+2,R0
+        MOV state+3,R1
+        MOV state+4,R2
+        MOV state+5,R3
+        MOV state+6,R4
+        MOV state+7,R5
+        MOV state+8,R6
+        MOV state+9,R7
+        MOV state+10,B
+        MOV state+11,DPL
+        MOV state+12,DPH
+        MOV state+13,SP
+        MOV A,?V0
+        MOV state+14,A
+        ENDM
+
+phase0:
+        MOV cur_variant,#0
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        LCALL ?US_SWITCH_DENSE
+        DW 0x0000
+        DB 7
+        DW dv0_out
+        DW dv0_c0
+        DW dv0_c1
+        DW dv0_c2
+        DW dv0_c3
+        DW dv0_c4
+        DW dv0_c5
+        DW dv0_c6
+        DW dv0_c7
+
+dv0_c0:
+        MOV cur_case,#1
+        LJMP dv0_done
+dv0_c1:
+        MOV cur_case,#2
+        LJMP dv0_done
+dv0_c2:
+        MOV cur_case,#3
+        LJMP dv0_done
+dv0_c3:
+        MOV cur_case,#4
+        LJMP dv0_done
+dv0_c4:
+        MOV cur_case,#5
+        LJMP dv0_done
+dv0_c5:
+        MOV cur_case,#6
+        LJMP dv0_done
+dv0_c6:
+        MOV cur_case,#7
+        LJMP dv0_done
+dv0_c7:
+        MOV cur_case,#8
+        LJMP dv0_done
+dv0_out:
+        MOV cur_case,#0xEE
+        LJMP dv0_done
+dv0_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase1
+
+phase1:
+        MOV cur_variant,#1
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        LCALL ?US_SWITCH_DENSE
+        DW 0x00FE
+        DB 4
+        DW dv1_out
+        DW dv1_c0
+        DW dv1_c1
+        DW dv1_c2
+        DW dv1_c3
+        DW dv1_c4
+
+dv1_c0:
+        MOV cur_case,#1
+        LJMP dv1_done
+dv1_c1:
+        MOV cur_case,#2
+        LJMP dv1_done
+dv1_c2:
+        MOV cur_case,#3
+        LJMP dv1_done
+dv1_c3:
+        MOV cur_case,#4
+        LJMP dv1_done
+dv1_c4:
+        MOV cur_case,#5
+        LJMP dv1_done
+dv1_out:
+        MOV cur_case,#0xEE
+        LJMP dv1_done
+dv1_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase2
+
+phase2:
+        MOV cur_variant,#2
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        LCALL ?US_SWITCH_DENSE
+        DW 0xFF00
+        DB 31
+        DW dv2_out
+        DW dv2_c0
+        DW dv2_c1
+        DW dv2_c2
+        DW dv2_c3
+        DW dv2_c4
+        DW dv2_c5
+        DW dv2_c6
+        DW dv2_c7
+        DW dv2_c8
+        DW dv2_c9
+        DW dv2_c10
+        DW dv2_c11
+        DW dv2_c12
+        DW dv2_c13
+        DW dv2_c14
+        DW dv2_c15
+        DW dv2_c16
+        DW dv2_c17
+        DW dv2_c18
+        DW dv2_c19
+        DW dv2_c20
+        DW dv2_c21
+        DW dv2_c22
+        DW dv2_c23
+        DW dv2_c24
+        DW dv2_c25
+        DW dv2_c26
+        DW dv2_c27
+        DW dv2_c28
+        DW dv2_c29
+        DW dv2_c30
+        DW dv2_c31
+
+dv2_c0:
+        MOV cur_case,#1
+        LJMP dv2_done
+dv2_c1:
+        MOV cur_case,#2
+        LJMP dv2_done
+dv2_c2:
+        MOV cur_case,#3
+        LJMP dv2_done
+dv2_c3:
+        MOV cur_case,#4
+        LJMP dv2_done
+dv2_c4:
+        MOV cur_case,#5
+        LJMP dv2_done
+dv2_c5:
+        MOV cur_case,#6
+        LJMP dv2_done
+dv2_c6:
+        MOV cur_case,#7
+        LJMP dv2_done
+dv2_c7:
+        MOV cur_case,#8
+        LJMP dv2_done
+dv2_c8:
+        MOV cur_case,#9
+        LJMP dv2_done
+dv2_c9:
+        MOV cur_case,#10
+        LJMP dv2_done
+dv2_c10:
+        MOV cur_case,#11
+        LJMP dv2_done
+dv2_c11:
+        MOV cur_case,#12
+        LJMP dv2_done
+dv2_c12:
+        MOV cur_case,#13
+        LJMP dv2_done
+dv2_c13:
+        MOV cur_case,#14
+        LJMP dv2_done
+dv2_c14:
+        MOV cur_case,#15
+        LJMP dv2_done
+dv2_c15:
+        MOV cur_case,#16
+        LJMP dv2_done
+dv2_c16:
+        MOV cur_case,#17
+        LJMP dv2_done
+dv2_c17:
+        MOV cur_case,#18
+        LJMP dv2_done
+dv2_c18:
+        MOV cur_case,#19
+        LJMP dv2_done
+dv2_c19:
+        MOV cur_case,#20
+        LJMP dv2_done
+dv2_c20:
+        MOV cur_case,#21
+        LJMP dv2_done
+dv2_c21:
+        MOV cur_case,#22
+        LJMP dv2_done
+dv2_c22:
+        MOV cur_case,#23
+        LJMP dv2_done
+dv2_c23:
+        MOV cur_case,#24
+        LJMP dv2_done
+dv2_c24:
+        MOV cur_case,#25
+        LJMP dv2_done
+dv2_c25:
+        MOV cur_case,#26
+        LJMP dv2_done
+dv2_c26:
+        MOV cur_case,#27
+        LJMP dv2_done
+dv2_c27:
+        MOV cur_case,#28
+        LJMP dv2_done
+dv2_c28:
+        MOV cur_case,#29
+        LJMP dv2_done
+dv2_c29:
+        MOV cur_case,#30
+        LJMP dv2_done
+dv2_c30:
+        MOV cur_case,#31
+        LJMP dv2_done
+dv2_c31:
+        MOV cur_case,#32
+        LJMP dv2_done
+dv2_out:
+        MOV cur_case,#0xEE
+        LJMP dv2_done
+dv2_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase3
+
+phase3:
+        MOV cur_variant,#3
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        LCALL ?US_SWITCH_DENSE
+        DW 0x8000
+        DB 0
+        DW dv3_out
+        DW dv3_c0
+
+dv3_c0:
+        MOV cur_case,#1
+        LJMP dv3_done
+dv3_out:
+        MOV cur_case,#0xEE
+        LJMP dv3_done
+dv3_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase4
+
+phase4:
+        MOV cur_variant,#4
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        LCALL ?US_SWITCH_DENSE
+        DW 0x1234
+        DB 2
+        DW dv4_out
+        DW dv4_c0
+        DW dv4_c1
+        DW dv4_c2
+
+dv4_c0:
+        MOV cur_case,#1
+        LJMP dv4_done
+dv4_c1:
+        MOV cur_case,#2
+        LJMP dv4_done
+dv4_c2:
+        MOV cur_case,#3
+        LJMP dv4_done
+dv4_out:
+        MOV cur_case,#0xEE
+        LJMP dv4_done
+dv4_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase5
+
+phase5:
+        MOV cur_variant,#5
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        LCALL ?US_SWITCH_DENSE
+        DW 0x0100
+        DB 15
+        DW dv5_out
+        DW dv5_c0
+        DW dv5_c1
+        DW dv5_c2
+        DW dv5_c3
+        DW dv5_c4
+        DW dv5_c5
+        DW dv5_c6
+        DW dv5_c7
+        DW dv5_c8
+        DW dv5_c9
+        DW dv5_c10
+        DW dv5_c11
+        DW dv5_c12
+        DW dv5_c13
+        DW dv5_c14
+        DW dv5_c15
+
+dv5_c0:
+        MOV cur_case,#1
+        LJMP dv5_done
+dv5_c1:
+        MOV cur_case,#2
+        LJMP dv5_done
+dv5_c2:
+        MOV cur_case,#3
+        LJMP dv5_done
+dv5_c3:
+        MOV cur_case,#4
+        LJMP dv5_done
+dv5_c4:
+        MOV cur_case,#5
+        LJMP dv5_done
+dv5_c5:
+        MOV cur_case,#6
+        LJMP dv5_done
+dv5_c6:
+        MOV cur_case,#7
+        LJMP dv5_done
+dv5_c7:
+        MOV cur_case,#8
+        LJMP dv5_done
+dv5_c8:
+        MOV cur_case,#9
+        LJMP dv5_done
+dv5_c9:
+        MOV cur_case,#10
+        LJMP dv5_done
+dv5_c10:
+        MOV cur_case,#11
+        LJMP dv5_done
+dv5_c11:
+        MOV cur_case,#12
+        LJMP dv5_done
+dv5_c12:
+        MOV cur_case,#13
+        LJMP dv5_done
+dv5_c13:
+        MOV cur_case,#14
+        LJMP dv5_done
+dv5_c14:
+        MOV cur_case,#15
+        LJMP dv5_done
+dv5_c15:
+        MOV cur_case,#16
+        LJMP dv5_done
+dv5_out:
+        MOV cur_case,#0xEE
+        LJMP dv5_done
+dv5_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase6
+
+phase6:
+        MOV cur_variant,#6
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        LCALL ?US_SWITCH_DENSE
+        DW 0xFF00
+        DB 254
+        DW dv6_out
+        DW dv6_c0
+        DW dv6_c1
+        DW dv6_c2
+        DW dv6_c3
+        DW dv6_c4
+        DW dv6_c5
+        DW dv6_c6
+        DW dv6_c7
+        DW dv6_c8
+        DW dv6_c9
+        DW dv6_c10
+        DW dv6_c11
+        DW dv6_c12
+        DW dv6_c13
+        DW dv6_c14
+        DW dv6_c15
+        DW dv6_c16
+        DW dv6_c17
+        DW dv6_c18
+        DW dv6_c19
+        DW dv6_c20
+        DW dv6_c21
+        DW dv6_c22
+        DW dv6_c23
+        DW dv6_c24
+        DW dv6_c25
+        DW dv6_c26
+        DW dv6_c27
+        DW dv6_c28
+        DW dv6_c29
+        DW dv6_c30
+        DW dv6_c31
+        DW dv6_c32
+        DW dv6_c33
+        DW dv6_c34
+        DW dv6_c35
+        DW dv6_c36
+        DW dv6_c37
+        DW dv6_c38
+        DW dv6_c39
+        DW dv6_c40
+        DW dv6_c41
+        DW dv6_c42
+        DW dv6_c43
+        DW dv6_c44
+        DW dv6_c45
+        DW dv6_c46
+        DW dv6_c47
+        DW dv6_c48
+        DW dv6_c49
+        DW dv6_c50
+        DW dv6_c51
+        DW dv6_c52
+        DW dv6_c53
+        DW dv6_c54
+        DW dv6_c55
+        DW dv6_c56
+        DW dv6_c57
+        DW dv6_c58
+        DW dv6_c59
+        DW dv6_c60
+        DW dv6_c61
+        DW dv6_c62
+        DW dv6_c63
+        DW dv6_c64
+        DW dv6_c65
+        DW dv6_c66
+        DW dv6_c67
+        DW dv6_c68
+        DW dv6_c69
+        DW dv6_c70
+        DW dv6_c71
+        DW dv6_c72
+        DW dv6_c73
+        DW dv6_c74
+        DW dv6_c75
+        DW dv6_c76
+        DW dv6_c77
+        DW dv6_c78
+        DW dv6_c79
+        DW dv6_c80
+        DW dv6_c81
+        DW dv6_c82
+        DW dv6_c83
+        DW dv6_c84
+        DW dv6_c85
+        DW dv6_c86
+        DW dv6_c87
+        DW dv6_c88
+        DW dv6_c89
+        DW dv6_c90
+        DW dv6_c91
+        DW dv6_c92
+        DW dv6_c93
+        DW dv6_c94
+        DW dv6_c95
+        DW dv6_c96
+        DW dv6_c97
+        DW dv6_c98
+        DW dv6_c99
+        DW dv6_c100
+        DW dv6_c101
+        DW dv6_c102
+        DW dv6_c103
+        DW dv6_c104
+        DW dv6_c105
+        DW dv6_c106
+        DW dv6_c107
+        DW dv6_c108
+        DW dv6_c109
+        DW dv6_c110
+        DW dv6_c111
+        DW dv6_c112
+        DW dv6_c113
+        DW dv6_c114
+        DW dv6_c115
+        DW dv6_c116
+        DW dv6_c117
+        DW dv6_c118
+        DW dv6_c119
+        DW dv6_c120
+        DW dv6_c121
+        DW dv6_c122
+        DW dv6_c123
+        DW dv6_c124
+        DW dv6_c125
+        DW dv6_c126
+        DW dv6_c127
+        DW dv6_c128
+        DW dv6_c129
+        DW dv6_c130
+        DW dv6_c131
+        DW dv6_c132
+        DW dv6_c133
+        DW dv6_c134
+        DW dv6_c135
+        DW dv6_c136
+        DW dv6_c137
+        DW dv6_c138
+        DW dv6_c139
+        DW dv6_c140
+        DW dv6_c141
+        DW dv6_c142
+        DW dv6_c143
+        DW dv6_c144
+        DW dv6_c145
+        DW dv6_c146
+        DW dv6_c147
+        DW dv6_c148
+        DW dv6_c149
+        DW dv6_c150
+        DW dv6_c151
+        DW dv6_c152
+        DW dv6_c153
+        DW dv6_c154
+        DW dv6_c155
+        DW dv6_c156
+        DW dv6_c157
+        DW dv6_c158
+        DW dv6_c159
+        DW dv6_c160
+        DW dv6_c161
+        DW dv6_c162
+        DW dv6_c163
+        DW dv6_c164
+        DW dv6_c165
+        DW dv6_c166
+        DW dv6_c167
+        DW dv6_c168
+        DW dv6_c169
+        DW dv6_c170
+        DW dv6_c171
+        DW dv6_c172
+        DW dv6_c173
+        DW dv6_c174
+        DW dv6_c175
+        DW dv6_c176
+        DW dv6_c177
+        DW dv6_c178
+        DW dv6_c179
+        DW dv6_c180
+        DW dv6_c181
+        DW dv6_c182
+        DW dv6_c183
+        DW dv6_c184
+        DW dv6_c185
+        DW dv6_c186
+        DW dv6_c187
+        DW dv6_c188
+        DW dv6_c189
+        DW dv6_c190
+        DW dv6_c191
+        DW dv6_c192
+        DW dv6_c193
+        DW dv6_c194
+        DW dv6_c195
+        DW dv6_c196
+        DW dv6_c197
+        DW dv6_c198
+        DW dv6_c199
+        DW dv6_c200
+        DW dv6_c201
+        DW dv6_c202
+        DW dv6_c203
+        DW dv6_c204
+        DW dv6_c205
+        DW dv6_c206
+        DW dv6_c207
+        DW dv6_c208
+        DW dv6_c209
+        DW dv6_c210
+        DW dv6_c211
+        DW dv6_c212
+        DW dv6_c213
+        DW dv6_c214
+        DW dv6_c215
+        DW dv6_c216
+        DW dv6_c217
+        DW dv6_c218
+        DW dv6_c219
+        DW dv6_c220
+        DW dv6_c221
+        DW dv6_c222
+        DW dv6_c223
+        DW dv6_c224
+        DW dv6_c225
+        DW dv6_c226
+        DW dv6_c227
+        DW dv6_c228
+        DW dv6_c229
+        DW dv6_c230
+        DW dv6_c231
+        DW dv6_c232
+        DW dv6_c233
+        DW dv6_c234
+        DW dv6_c235
+        DW dv6_c236
+        DW dv6_c237
+        DW dv6_c238
+        DW dv6_c239
+        DW dv6_c240
+        DW dv6_c241
+        DW dv6_c242
+        DW dv6_c243
+        DW dv6_c244
+        DW dv6_c245
+        DW dv6_c246
+        DW dv6_c247
+        DW dv6_c248
+        DW dv6_c249
+        DW dv6_c250
+        DW dv6_c251
+        DW dv6_c252
+        DW dv6_c253
+        DW dv6_c254
+
+dv6_c0:
+        MOV cur_case,#1
+        LJMP dv6_done
+dv6_c1:
+        MOV cur_case,#2
+        LJMP dv6_done
+dv6_c2:
+        MOV cur_case,#3
+        LJMP dv6_done
+dv6_c3:
+        MOV cur_case,#4
+        LJMP dv6_done
+dv6_c4:
+        MOV cur_case,#5
+        LJMP dv6_done
+dv6_c5:
+        MOV cur_case,#6
+        LJMP dv6_done
+dv6_c6:
+        MOV cur_case,#7
+        LJMP dv6_done
+dv6_c7:
+        MOV cur_case,#8
+        LJMP dv6_done
+dv6_c8:
+        MOV cur_case,#9
+        LJMP dv6_done
+dv6_c9:
+        MOV cur_case,#10
+        LJMP dv6_done
+dv6_c10:
+        MOV cur_case,#11
+        LJMP dv6_done
+dv6_c11:
+        MOV cur_case,#12
+        LJMP dv6_done
+dv6_c12:
+        MOV cur_case,#13
+        LJMP dv6_done
+dv6_c13:
+        MOV cur_case,#14
+        LJMP dv6_done
+dv6_c14:
+        MOV cur_case,#15
+        LJMP dv6_done
+dv6_c15:
+        MOV cur_case,#16
+        LJMP dv6_done
+dv6_c16:
+        MOV cur_case,#17
+        LJMP dv6_done
+dv6_c17:
+        MOV cur_case,#18
+        LJMP dv6_done
+dv6_c18:
+        MOV cur_case,#19
+        LJMP dv6_done
+dv6_c19:
+        MOV cur_case,#20
+        LJMP dv6_done
+dv6_c20:
+        MOV cur_case,#21
+        LJMP dv6_done
+dv6_c21:
+        MOV cur_case,#22
+        LJMP dv6_done
+dv6_c22:
+        MOV cur_case,#23
+        LJMP dv6_done
+dv6_c23:
+        MOV cur_case,#24
+        LJMP dv6_done
+dv6_c24:
+        MOV cur_case,#25
+        LJMP dv6_done
+dv6_c25:
+        MOV cur_case,#26
+        LJMP dv6_done
+dv6_c26:
+        MOV cur_case,#27
+        LJMP dv6_done
+dv6_c27:
+        MOV cur_case,#28
+        LJMP dv6_done
+dv6_c28:
+        MOV cur_case,#29
+        LJMP dv6_done
+dv6_c29:
+        MOV cur_case,#30
+        LJMP dv6_done
+dv6_c30:
+        MOV cur_case,#31
+        LJMP dv6_done
+dv6_c31:
+        MOV cur_case,#32
+        LJMP dv6_done
+dv6_c32:
+        MOV cur_case,#33
+        LJMP dv6_done
+dv6_c33:
+        MOV cur_case,#34
+        LJMP dv6_done
+dv6_c34:
+        MOV cur_case,#35
+        LJMP dv6_done
+dv6_c35:
+        MOV cur_case,#36
+        LJMP dv6_done
+dv6_c36:
+        MOV cur_case,#37
+        LJMP dv6_done
+dv6_c37:
+        MOV cur_case,#38
+        LJMP dv6_done
+dv6_c38:
+        MOV cur_case,#39
+        LJMP dv6_done
+dv6_c39:
+        MOV cur_case,#40
+        LJMP dv6_done
+dv6_c40:
+        MOV cur_case,#41
+        LJMP dv6_done
+dv6_c41:
+        MOV cur_case,#42
+        LJMP dv6_done
+dv6_c42:
+        MOV cur_case,#43
+        LJMP dv6_done
+dv6_c43:
+        MOV cur_case,#44
+        LJMP dv6_done
+dv6_c44:
+        MOV cur_case,#45
+        LJMP dv6_done
+dv6_c45:
+        MOV cur_case,#46
+        LJMP dv6_done
+dv6_c46:
+        MOV cur_case,#47
+        LJMP dv6_done
+dv6_c47:
+        MOV cur_case,#48
+        LJMP dv6_done
+dv6_c48:
+        MOV cur_case,#49
+        LJMP dv6_done
+dv6_c49:
+        MOV cur_case,#50
+        LJMP dv6_done
+dv6_c50:
+        MOV cur_case,#51
+        LJMP dv6_done
+dv6_c51:
+        MOV cur_case,#52
+        LJMP dv6_done
+dv6_c52:
+        MOV cur_case,#53
+        LJMP dv6_done
+dv6_c53:
+        MOV cur_case,#54
+        LJMP dv6_done
+dv6_c54:
+        MOV cur_case,#55
+        LJMP dv6_done
+dv6_c55:
+        MOV cur_case,#56
+        LJMP dv6_done
+dv6_c56:
+        MOV cur_case,#57
+        LJMP dv6_done
+dv6_c57:
+        MOV cur_case,#58
+        LJMP dv6_done
+dv6_c58:
+        MOV cur_case,#59
+        LJMP dv6_done
+dv6_c59:
+        MOV cur_case,#60
+        LJMP dv6_done
+dv6_c60:
+        MOV cur_case,#61
+        LJMP dv6_done
+dv6_c61:
+        MOV cur_case,#62
+        LJMP dv6_done
+dv6_c62:
+        MOV cur_case,#63
+        LJMP dv6_done
+dv6_c63:
+        MOV cur_case,#64
+        LJMP dv6_done
+dv6_c64:
+        MOV cur_case,#65
+        LJMP dv6_done
+dv6_c65:
+        MOV cur_case,#66
+        LJMP dv6_done
+dv6_c66:
+        MOV cur_case,#67
+        LJMP dv6_done
+dv6_c67:
+        MOV cur_case,#68
+        LJMP dv6_done
+dv6_c68:
+        MOV cur_case,#69
+        LJMP dv6_done
+dv6_c69:
+        MOV cur_case,#70
+        LJMP dv6_done
+dv6_c70:
+        MOV cur_case,#71
+        LJMP dv6_done
+dv6_c71:
+        MOV cur_case,#72
+        LJMP dv6_done
+dv6_c72:
+        MOV cur_case,#73
+        LJMP dv6_done
+dv6_c73:
+        MOV cur_case,#74
+        LJMP dv6_done
+dv6_c74:
+        MOV cur_case,#75
+        LJMP dv6_done
+dv6_c75:
+        MOV cur_case,#76
+        LJMP dv6_done
+dv6_c76:
+        MOV cur_case,#77
+        LJMP dv6_done
+dv6_c77:
+        MOV cur_case,#78
+        LJMP dv6_done
+dv6_c78:
+        MOV cur_case,#79
+        LJMP dv6_done
+dv6_c79:
+        MOV cur_case,#80
+        LJMP dv6_done
+dv6_c80:
+        MOV cur_case,#81
+        LJMP dv6_done
+dv6_c81:
+        MOV cur_case,#82
+        LJMP dv6_done
+dv6_c82:
+        MOV cur_case,#83
+        LJMP dv6_done
+dv6_c83:
+        MOV cur_case,#84
+        LJMP dv6_done
+dv6_c84:
+        MOV cur_case,#85
+        LJMP dv6_done
+dv6_c85:
+        MOV cur_case,#86
+        LJMP dv6_done
+dv6_c86:
+        MOV cur_case,#87
+        LJMP dv6_done
+dv6_c87:
+        MOV cur_case,#88
+        LJMP dv6_done
+dv6_c88:
+        MOV cur_case,#89
+        LJMP dv6_done
+dv6_c89:
+        MOV cur_case,#90
+        LJMP dv6_done
+dv6_c90:
+        MOV cur_case,#91
+        LJMP dv6_done
+dv6_c91:
+        MOV cur_case,#92
+        LJMP dv6_done
+dv6_c92:
+        MOV cur_case,#93
+        LJMP dv6_done
+dv6_c93:
+        MOV cur_case,#94
+        LJMP dv6_done
+dv6_c94:
+        MOV cur_case,#95
+        LJMP dv6_done
+dv6_c95:
+        MOV cur_case,#96
+        LJMP dv6_done
+dv6_c96:
+        MOV cur_case,#97
+        LJMP dv6_done
+dv6_c97:
+        MOV cur_case,#98
+        LJMP dv6_done
+dv6_c98:
+        MOV cur_case,#99
+        LJMP dv6_done
+dv6_c99:
+        MOV cur_case,#100
+        LJMP dv6_done
+dv6_c100:
+        MOV cur_case,#101
+        LJMP dv6_done
+dv6_c101:
+        MOV cur_case,#102
+        LJMP dv6_done
+dv6_c102:
+        MOV cur_case,#103
+        LJMP dv6_done
+dv6_c103:
+        MOV cur_case,#104
+        LJMP dv6_done
+dv6_c104:
+        MOV cur_case,#105
+        LJMP dv6_done
+dv6_c105:
+        MOV cur_case,#106
+        LJMP dv6_done
+dv6_c106:
+        MOV cur_case,#107
+        LJMP dv6_done
+dv6_c107:
+        MOV cur_case,#108
+        LJMP dv6_done
+dv6_c108:
+        MOV cur_case,#109
+        LJMP dv6_done
+dv6_c109:
+        MOV cur_case,#110
+        LJMP dv6_done
+dv6_c110:
+        MOV cur_case,#111
+        LJMP dv6_done
+dv6_c111:
+        MOV cur_case,#112
+        LJMP dv6_done
+dv6_c112:
+        MOV cur_case,#113
+        LJMP dv6_done
+dv6_c113:
+        MOV cur_case,#114
+        LJMP dv6_done
+dv6_c114:
+        MOV cur_case,#115
+        LJMP dv6_done
+dv6_c115:
+        MOV cur_case,#116
+        LJMP dv6_done
+dv6_c116:
+        MOV cur_case,#117
+        LJMP dv6_done
+dv6_c117:
+        MOV cur_case,#118
+        LJMP dv6_done
+dv6_c118:
+        MOV cur_case,#119
+        LJMP dv6_done
+dv6_c119:
+        MOV cur_case,#120
+        LJMP dv6_done
+dv6_c120:
+        MOV cur_case,#121
+        LJMP dv6_done
+dv6_c121:
+        MOV cur_case,#122
+        LJMP dv6_done
+dv6_c122:
+        MOV cur_case,#123
+        LJMP dv6_done
+dv6_c123:
+        MOV cur_case,#124
+        LJMP dv6_done
+dv6_c124:
+        MOV cur_case,#125
+        LJMP dv6_done
+dv6_c125:
+        MOV cur_case,#126
+        LJMP dv6_done
+dv6_c126:
+        MOV cur_case,#127
+        LJMP dv6_done
+dv6_c127:
+        MOV cur_case,#128
+        LJMP dv6_done
+dv6_c128:
+        MOV cur_case,#129
+        LJMP dv6_done
+dv6_c129:
+        MOV cur_case,#130
+        LJMP dv6_done
+dv6_c130:
+        MOV cur_case,#131
+        LJMP dv6_done
+dv6_c131:
+        MOV cur_case,#132
+        LJMP dv6_done
+dv6_c132:
+        MOV cur_case,#133
+        LJMP dv6_done
+dv6_c133:
+        MOV cur_case,#134
+        LJMP dv6_done
+dv6_c134:
+        MOV cur_case,#135
+        LJMP dv6_done
+dv6_c135:
+        MOV cur_case,#136
+        LJMP dv6_done
+dv6_c136:
+        MOV cur_case,#137
+        LJMP dv6_done
+dv6_c137:
+        MOV cur_case,#138
+        LJMP dv6_done
+dv6_c138:
+        MOV cur_case,#139
+        LJMP dv6_done
+dv6_c139:
+        MOV cur_case,#140
+        LJMP dv6_done
+dv6_c140:
+        MOV cur_case,#141
+        LJMP dv6_done
+dv6_c141:
+        MOV cur_case,#142
+        LJMP dv6_done
+dv6_c142:
+        MOV cur_case,#143
+        LJMP dv6_done
+dv6_c143:
+        MOV cur_case,#144
+        LJMP dv6_done
+dv6_c144:
+        MOV cur_case,#145
+        LJMP dv6_done
+dv6_c145:
+        MOV cur_case,#146
+        LJMP dv6_done
+dv6_c146:
+        MOV cur_case,#147
+        LJMP dv6_done
+dv6_c147:
+        MOV cur_case,#148
+        LJMP dv6_done
+dv6_c148:
+        MOV cur_case,#149
+        LJMP dv6_done
+dv6_c149:
+        MOV cur_case,#150
+        LJMP dv6_done
+dv6_c150:
+        MOV cur_case,#151
+        LJMP dv6_done
+dv6_c151:
+        MOV cur_case,#152
+        LJMP dv6_done
+dv6_c152:
+        MOV cur_case,#153
+        LJMP dv6_done
+dv6_c153:
+        MOV cur_case,#154
+        LJMP dv6_done
+dv6_c154:
+        MOV cur_case,#155
+        LJMP dv6_done
+dv6_c155:
+        MOV cur_case,#156
+        LJMP dv6_done
+dv6_c156:
+        MOV cur_case,#157
+        LJMP dv6_done
+dv6_c157:
+        MOV cur_case,#158
+        LJMP dv6_done
+dv6_c158:
+        MOV cur_case,#159
+        LJMP dv6_done
+dv6_c159:
+        MOV cur_case,#160
+        LJMP dv6_done
+dv6_c160:
+        MOV cur_case,#161
+        LJMP dv6_done
+dv6_c161:
+        MOV cur_case,#162
+        LJMP dv6_done
+dv6_c162:
+        MOV cur_case,#163
+        LJMP dv6_done
+dv6_c163:
+        MOV cur_case,#164
+        LJMP dv6_done
+dv6_c164:
+        MOV cur_case,#165
+        LJMP dv6_done
+dv6_c165:
+        MOV cur_case,#166
+        LJMP dv6_done
+dv6_c166:
+        MOV cur_case,#167
+        LJMP dv6_done
+dv6_c167:
+        MOV cur_case,#168
+        LJMP dv6_done
+dv6_c168:
+        MOV cur_case,#169
+        LJMP dv6_done
+dv6_c169:
+        MOV cur_case,#170
+        LJMP dv6_done
+dv6_c170:
+        MOV cur_case,#171
+        LJMP dv6_done
+dv6_c171:
+        MOV cur_case,#172
+        LJMP dv6_done
+dv6_c172:
+        MOV cur_case,#173
+        LJMP dv6_done
+dv6_c173:
+        MOV cur_case,#174
+        LJMP dv6_done
+dv6_c174:
+        MOV cur_case,#175
+        LJMP dv6_done
+dv6_c175:
+        MOV cur_case,#176
+        LJMP dv6_done
+dv6_c176:
+        MOV cur_case,#177
+        LJMP dv6_done
+dv6_c177:
+        MOV cur_case,#178
+        LJMP dv6_done
+dv6_c178:
+        MOV cur_case,#179
+        LJMP dv6_done
+dv6_c179:
+        MOV cur_case,#180
+        LJMP dv6_done
+dv6_c180:
+        MOV cur_case,#181
+        LJMP dv6_done
+dv6_c181:
+        MOV cur_case,#182
+        LJMP dv6_done
+dv6_c182:
+        MOV cur_case,#183
+        LJMP dv6_done
+dv6_c183:
+        MOV cur_case,#184
+        LJMP dv6_done
+dv6_c184:
+        MOV cur_case,#185
+        LJMP dv6_done
+dv6_c185:
+        MOV cur_case,#186
+        LJMP dv6_done
+dv6_c186:
+        MOV cur_case,#187
+        LJMP dv6_done
+dv6_c187:
+        MOV cur_case,#188
+        LJMP dv6_done
+dv6_c188:
+        MOV cur_case,#189
+        LJMP dv6_done
+dv6_c189:
+        MOV cur_case,#190
+        LJMP dv6_done
+dv6_c190:
+        MOV cur_case,#191
+        LJMP dv6_done
+dv6_c191:
+        MOV cur_case,#192
+        LJMP dv6_done
+dv6_c192:
+        MOV cur_case,#193
+        LJMP dv6_done
+dv6_c193:
+        MOV cur_case,#194
+        LJMP dv6_done
+dv6_c194:
+        MOV cur_case,#195
+        LJMP dv6_done
+dv6_c195:
+        MOV cur_case,#196
+        LJMP dv6_done
+dv6_c196:
+        MOV cur_case,#197
+        LJMP dv6_done
+dv6_c197:
+        MOV cur_case,#198
+        LJMP dv6_done
+dv6_c198:
+        MOV cur_case,#199
+        LJMP dv6_done
+dv6_c199:
+        MOV cur_case,#200
+        LJMP dv6_done
+dv6_c200:
+        MOV cur_case,#201
+        LJMP dv6_done
+dv6_c201:
+        MOV cur_case,#202
+        LJMP dv6_done
+dv6_c202:
+        MOV cur_case,#203
+        LJMP dv6_done
+dv6_c203:
+        MOV cur_case,#204
+        LJMP dv6_done
+dv6_c204:
+        MOV cur_case,#205
+        LJMP dv6_done
+dv6_c205:
+        MOV cur_case,#206
+        LJMP dv6_done
+dv6_c206:
+        MOV cur_case,#207
+        LJMP dv6_done
+dv6_c207:
+        MOV cur_case,#208
+        LJMP dv6_done
+dv6_c208:
+        MOV cur_case,#209
+        LJMP dv6_done
+dv6_c209:
+        MOV cur_case,#210
+        LJMP dv6_done
+dv6_c210:
+        MOV cur_case,#211
+        LJMP dv6_done
+dv6_c211:
+        MOV cur_case,#212
+        LJMP dv6_done
+dv6_c212:
+        MOV cur_case,#213
+        LJMP dv6_done
+dv6_c213:
+        MOV cur_case,#214
+        LJMP dv6_done
+dv6_c214:
+        MOV cur_case,#215
+        LJMP dv6_done
+dv6_c215:
+        MOV cur_case,#216
+        LJMP dv6_done
+dv6_c216:
+        MOV cur_case,#217
+        LJMP dv6_done
+dv6_c217:
+        MOV cur_case,#218
+        LJMP dv6_done
+dv6_c218:
+        MOV cur_case,#219
+        LJMP dv6_done
+dv6_c219:
+        MOV cur_case,#220
+        LJMP dv6_done
+dv6_c220:
+        MOV cur_case,#221
+        LJMP dv6_done
+dv6_c221:
+        MOV cur_case,#222
+        LJMP dv6_done
+dv6_c222:
+        MOV cur_case,#223
+        LJMP dv6_done
+dv6_c223:
+        MOV cur_case,#224
+        LJMP dv6_done
+dv6_c224:
+        MOV cur_case,#225
+        LJMP dv6_done
+dv6_c225:
+        MOV cur_case,#226
+        LJMP dv6_done
+dv6_c226:
+        MOV cur_case,#227
+        LJMP dv6_done
+dv6_c227:
+        MOV cur_case,#228
+        LJMP dv6_done
+dv6_c228:
+        MOV cur_case,#229
+        LJMP dv6_done
+dv6_c229:
+        MOV cur_case,#230
+        LJMP dv6_done
+dv6_c230:
+        MOV cur_case,#231
+        LJMP dv6_done
+dv6_c231:
+        MOV cur_case,#232
+        LJMP dv6_done
+dv6_c232:
+        MOV cur_case,#233
+        LJMP dv6_done
+dv6_c233:
+        MOV cur_case,#234
+        LJMP dv6_done
+dv6_c234:
+        MOV cur_case,#235
+        LJMP dv6_done
+dv6_c235:
+        MOV cur_case,#236
+        LJMP dv6_done
+dv6_c236:
+        MOV cur_case,#237
+        LJMP dv6_done
+dv6_c237:
+        MOV cur_case,#238
+        LJMP dv6_done
+dv6_c238:
+        MOV cur_case,#239
+        LJMP dv6_done
+dv6_c239:
+        MOV cur_case,#240
+        LJMP dv6_done
+dv6_c240:
+        MOV cur_case,#241
+        LJMP dv6_done
+dv6_c241:
+        MOV cur_case,#242
+        LJMP dv6_done
+dv6_c242:
+        MOV cur_case,#243
+        LJMP dv6_done
+dv6_c243:
+        MOV cur_case,#244
+        LJMP dv6_done
+dv6_c244:
+        MOV cur_case,#245
+        LJMP dv6_done
+dv6_c245:
+        MOV cur_case,#246
+        LJMP dv6_done
+dv6_c246:
+        MOV cur_case,#247
+        LJMP dv6_done
+dv6_c247:
+        MOV cur_case,#248
+        LJMP dv6_done
+dv6_c248:
+        MOV cur_case,#249
+        LJMP dv6_done
+dv6_c249:
+        MOV cur_case,#250
+        LJMP dv6_done
+dv6_c250:
+        MOV cur_case,#251
+        LJMP dv6_done
+dv6_c251:
+        MOV cur_case,#252
+        LJMP dv6_done
+dv6_c252:
+        MOV cur_case,#253
+        LJMP dv6_done
+dv6_c253:
+        MOV cur_case,#254
+        LJMP dv6_done
+dv6_c254:
+        MOV cur_case,#255
+        LJMP dv6_done
+dv6_out:
+        MOV cur_case,#0xEE
+        LJMP dv6_done
+dv6_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase7
+
+phase7:
+        MOV cur_variant,#7
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        MOV A,sel16
+        LCALL ?UC_SWITCH_SPARSE
+        DB 2
+        DB 1
+        DB 3
+        DW sv0_r0
+        DB 10
+        DB 12
+        DW sv0_r1
+        DB 3
+        DB 20
+        DW sv0_s0
+        DB 40
+        DW sv0_s1
+        DB 255
+        DW sv0_s2
+        DW sv0_out
+
+sv0_r0:
+        MOV cur_case,#1
+        LJMP sv0_done
+sv0_r1:
+        MOV cur_case,#2
+        LJMP sv0_done
+sv0_s0:
+        MOV cur_case,#3
+        LJMP sv0_done
+sv0_s1:
+        MOV cur_case,#4
+        LJMP sv0_done
+sv0_s2:
+        MOV cur_case,#5
+        LJMP sv0_done
+sv0_out:
+        MOV cur_case,#0xEE
+        LJMP sv0_done
+sv0_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase8
+
+phase8:
+        MOV cur_variant,#8
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        MOV A,sel16
+        LCALL ?UC_SWITCH_SPARSE
+        DB 0
+        DB 5
+        DB 0
+        DW sv1_s0
+        DB 1
+        DW sv1_s1
+        DB 2
+        DW sv1_s2
+        DB 128
+        DW sv1_s3
+        DB 255
+        DW sv1_s4
+        DW sv1_out
+
+sv1_s0:
+        MOV cur_case,#1
+        LJMP sv1_done
+sv1_s1:
+        MOV cur_case,#2
+        LJMP sv1_done
+sv1_s2:
+        MOV cur_case,#3
+        LJMP sv1_done
+sv1_s3:
+        MOV cur_case,#4
+        LJMP sv1_done
+sv1_s4:
+        MOV cur_case,#5
+        LJMP sv1_done
+sv1_out:
+        MOV cur_case,#0xEE
+        LJMP sv1_done
+sv1_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase9
+
+phase9:
+        MOV cur_variant,#9
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        MOV A,sel16
+        LCALL ?UC_SWITCH_SPARSE
+        DB 2
+        DB 0
+        DB 9
+        DW sv2_r0
+        DB 250
+        DB 255
+        DW sv2_r1
+        DB 0
+        DW sv2_out
+
+sv2_r0:
+        MOV cur_case,#1
+        LJMP sv2_done
+sv2_r1:
+        MOV cur_case,#2
+        LJMP sv2_done
+sv2_out:
+        MOV cur_case,#0xEE
+        LJMP sv2_done
+sv2_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase10
+
+phase10:
+        MOV cur_variant,#10
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        MOV A,sel16
+        LCALL ?UC_SWITCH_SPARSE
+        DB 0
+        DB 0
+        DW sv3_out
+
+sv3_out:
+        MOV cur_case,#0xEE
+        LJMP sv3_done
+sv3_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase11
+
+phase11:
+        MOV cur_variant,#11
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        MOV A,sel16
+        LCALL ?UC_SWITCH_SPARSE
+        DB 2
+        DB 7
+        DB 7
+        DW sv4_r0
+        DB 20
+        DB 24
+        DW sv4_r1
+        DB 3
+        DB 3
+        DW sv4_s0
+        DB 30
+        DW sv4_s1
+        DB 200
+        DW sv4_s2
+        DW sv4_out
+
+sv4_r0:
+        MOV cur_case,#1
+        LJMP sv4_done
+sv4_r1:
+        MOV cur_case,#2
+        LJMP sv4_done
+sv4_s0:
+        MOV cur_case,#3
+        LJMP sv4_done
+sv4_s1:
+        MOV cur_case,#4
+        LJMP sv4_done
+sv4_s2:
+        MOV cur_case,#5
+        LJMP sv4_done
+sv4_out:
+        MOV cur_case,#0xEE
+        LJMP sv4_done
+sv4_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase12
+
+phase12:
+        MOV cur_variant,#12
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        MOV A,sel16
+        LCALL ?UC_SWITCH_SPARSE
+        DB 1
+        DB 0
+        DB 255
+        DW sv5_r0
+        DB 0
+        DW sv5_out
+
+sv5_r0:
+        MOV cur_case,#1
+        LJMP sv5_done
+sv5_out:
+        MOV cur_case,#0xEE
+        LJMP sv5_done
+sv5_done:
+        CAPTURE
+        LCALL emit
+        LJMP phase13
+
+phase13:
+        MOV cur_variant,#13
+        MOV cur_case,#0xEE
+        LCALL init_regs
+        MOV A,sel16
+        LCALL ?UC_SWITCH_SPARSE
+        DB 0
+        DB 1
+        DB 255
+        DW sv6_s0
+        DW sv6_out
+
+sv6_s0:
+        MOV cur_case,#1
+        LJMP sv6_done
+sv6_out:
+        MOV cur_case,#0xEE
+        LJMP sv6_done
+sv6_done:
+        CAPTURE
+        LCALL emit
+        LJMP main_next
+
+vectors:
+#include "switch_dispatch_vectors.inc"
+
+        END test_entry

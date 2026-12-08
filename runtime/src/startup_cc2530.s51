@@ -1,0 +1,359 @@
+        NAME startup_cc2530
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+; Startup glue for a CC2530 application linked with the free runtime.
+;
+; The chip startup module (chipcon_cstartup.s51) owns CSTARTUP,
+; VIRTUAL_REGISTERS and the virtual register cells.  It ends with
+;       LJMP ?cmain
+; so this module only supplies ?cmain, the segment initialization routines and
+; the small exit loop.  All of it is root-bank code in segment CSTART, split in
+; segment parts that the linker concatenates in source order: execution falls
+; through from ?cmain into __low_level_init_call (when that part is linked)
+; and then through the twelve initialization routines into ?call_main.
+;
+; No part carries the REORDER attribute, because the fall-through order is
+; part of the contract.  The parts are all NOROOT: the linker keeps a part only
+; when something references it, which is what makes the optional chain work.
+;
+; This assembler resolves SFB/SFE by the segments declared in the module, so
+; the target and initializer segments of the application are declared here as
+; empty NOROOT parts.  They contribute no bytes and are not kept; they only
+; give SFB/SFE a segment to name.
+
+        EXTERN main
+        EXTERN __low_level_init
+        EXTERN ?BCALL
+
+; Empty declarations of the segments whose bounds the routines below encode.
+; These are not CSTART parts and never enter the fall-through chain.
+
+        RSEG BDATA_Z:DATA:NOROOT(0)
+        RSEG DATA_Z:DATA:NOROOT(0)
+        RSEG IDATA_Z:IDATA:NOROOT(0)
+        RSEG PDATA_Z:XDATA:NOROOT(0)
+        RSEG XDATA_Z:XDATA:NOROOT(0)
+        RSEG IXDATA_Z:XDATA:NOROOT(0)
+
+        RSEG BDATA_I:DATA:NOROOT(0)
+        RSEG DATA_I:DATA:NOROOT(0)
+        RSEG IDATA_I:IDATA:NOROOT(0)
+        RSEG PDATA_I:XDATA:NOROOT(0)
+        RSEG XDATA_I:XDATA:NOROOT(0)
+        RSEG IXDATA_I:XDATA:NOROOT(0)
+
+        RSEG BDATA_ID:CODE:NOROOT(0)
+        RSEG DATA_ID:CODE:NOROOT(0)
+        RSEG IDATA_ID:CODE:NOROOT(0)
+        RSEG PDATA_ID:CODE:NOROOT(0)
+        RSEG XDATA_ID:CODE:NOROOT(0)
+        RSEG IXDATA_ID:CODE:NOROOT(0)
+
+; ---------------------------------------------------------------------------
+; ?cmain: an empty part that only anchors the entry label and keeps the tail
+; of the chain (?call_main, and through it the exit loop) in the link even
+; when no initialization part is referenced.  Its address is the address of
+; the first included part that follows it, so ?cmain is exactly the entry the
+; reset startup jumps to.
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC ?cmain
+?cmain:
+        REQUIRE ?call_main
+
+; ---------------------------------------------------------------------------
+; __low_level_init_call: optional hook for a board-level initializer.
+; The application object placed in CSTART references this symbol; if it does,
+; the part is linked and runs before any segment initialization.  R1 carries
+; the char returned by __low_level_init: zero means "the application has
+; already initialized memory", so the LJMP skips the whole zero/copy chain.
+;
+; The CJNE target is the relative $+6, i.e. the first byte after the LJMP.
+; That byte is the first byte of whichever part the linker placed next, not a
+; symbol of a particular initialization routine: the routines are optional and
+; any of them may be absent.
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __low_level_init_call
+__low_level_init_call:
+        LCALL __low_level_init
+        CJNE R1,#0,$+6
+        LJMP __skip_segment_init
+
+; ---------------------------------------------------------------------------
+; Zero-initialization, 8-bit address space.
+; Each routine writes S = SFE - SFB bytes with a descending DJNZ counter and
+; leaves A = 0, R0 = 0 and R1 = SFB + S.  No stack, no DPTR.
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_BDATA_Z
+__INIT_BDATA_Z:
+        CLR A
+        MOV R1,#SFB(BDATA_Z)
+        MOV R0,#SFE(BDATA_Z)-SFB(BDATA_Z)
+        CJNE R0,#0,bdata_z_loop
+        SJMP bdata_z_end
+bdata_z_loop:
+        MOV @R1,A
+        INC R1
+        DJNZ R0,bdata_z_loop
+bdata_z_end:
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_DATA_Z
+__INIT_DATA_Z:
+        CLR A
+        MOV R1,#SFB(DATA_Z)
+        MOV R0,#SFE(DATA_Z)-SFB(DATA_Z)
+        CJNE R0,#0,data_z_loop
+        SJMP data_z_end
+data_z_loop:
+        MOV @R1,A
+        INC R1
+        DJNZ R0,data_z_loop
+data_z_end:
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_IDATA_Z
+__INIT_IDATA_Z:
+        CLR A
+        MOV R1,#SFB(IDATA_Z)
+        MOV R0,#SFE(IDATA_Z)-SFB(IDATA_Z)
+        CJNE R0,#0,idata_z_loop
+        SJMP idata_z_end
+idata_z_loop:
+        MOV @R1,A
+        INC R1
+        DJNZ R0,idata_z_loop
+idata_z_end:
+
+; PDATA lives above 0xFF, so only the low byte of SFB enters R1; MOVX @R1
+; addresses through the pdata page register whose high byte is ?PBANK_NUMBER.
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_PDATA_Z
+__INIT_PDATA_Z:
+        CLR A
+        MOV R1,#LOW(SFB(PDATA_Z))
+        MOV R0,#SFE(PDATA_Z)-SFB(PDATA_Z)
+        CJNE R0,#0,pdata_z_loop
+        SJMP pdata_z_end
+pdata_z_loop:
+        MOVX @R1,A
+        INC R1
+        DJNZ R0,pdata_z_loop
+pdata_z_end:
+
+; ---------------------------------------------------------------------------
+; Zero-initialization, 16-bit address space.
+; The byte count is split as LOW(S+1)/HIGH(S+0x100), so S = 0 gives counters
+; 1/1 and no write, and the low byte of the count can be 0xFF without making
+; either immediate overflow at link time.
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_XDATA_Z
+__INIT_XDATA_Z:
+        CLR A
+        MOV DPTR,#SFB(XDATA_Z)
+        MOV R0,#LOW(SFE(XDATA_Z)-SFB(XDATA_Z)+1)
+        MOV R1,#HIGH(SFE(XDATA_Z)-SFB(XDATA_Z)+0x100)
+        SJMP xdata_z_test
+xdata_z_loop:
+        MOVX @DPTR,A
+        INC DPTR
+xdata_z_test:
+        DJNZ R0,xdata_z_loop
+        DJNZ R1,xdata_z_loop
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_IXDATA_Z
+__INIT_IXDATA_Z:
+        CLR A
+        MOV DPTR,#SFB(IXDATA_Z)
+        MOV R0,#LOW(SFE(IXDATA_Z)-SFB(IXDATA_Z)+1)
+        MOV R1,#HIGH(SFE(IXDATA_Z)-SFB(IXDATA_Z)+0x100)
+        SJMP ixdata_z_test
+ixdata_z_loop:
+        MOVX @DPTR,A
+        INC DPTR
+ixdata_z_test:
+        DJNZ R0,ixdata_z_loop
+        DJNZ R1,ixdata_z_loop
+
+; ---------------------------------------------------------------------------
+; Copy-initialization, 8-bit address space.
+; The table lives in the root-bank CODE segment whose name is the destination
+; name followed by _ID.  The routine copies S bytes from the table to the
+; destination; A, R0, R2 and DPTR are clobbered.
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_BDATA_I
+__INIT_BDATA_I:
+        MOV R0,#SFB(BDATA_I)
+        MOV DPTR,#SFB(BDATA_ID)
+        MOV R2,#SFE(BDATA_I)-SFB(BDATA_I)
+        CJNE R2,#0,bdata_i_loop
+        SJMP bdata_i_end
+bdata_i_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        MOV @R0,A
+        INC R0
+        DJNZ R2,bdata_i_loop
+bdata_i_end:
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_DATA_I
+__INIT_DATA_I:
+        MOV R0,#SFB(DATA_I)
+        MOV DPTR,#SFB(DATA_ID)
+        MOV R2,#SFE(DATA_I)-SFB(DATA_I)
+        CJNE R2,#0,data_i_loop
+        SJMP data_i_end
+data_i_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        MOV @R0,A
+        INC R0
+        DJNZ R2,data_i_loop
+data_i_end:
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_IDATA_I
+__INIT_IDATA_I:
+        MOV R0,#SFB(IDATA_I)
+        MOV DPTR,#SFB(IDATA_ID)
+        MOV R2,#SFE(IDATA_I)-SFB(IDATA_I)
+        CJNE R2,#0,idata_i_loop
+        SJMP idata_i_end
+idata_i_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        MOV @R0,A
+        INC R0
+        DJNZ R2,idata_i_loop
+idata_i_end:
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_PDATA_I
+__INIT_PDATA_I:
+        MOV R0,#LOW(SFB(PDATA_I))
+        MOV DPTR,#SFB(PDATA_ID)
+        MOV R2,#SFE(PDATA_I)-SFB(PDATA_I)
+        CJNE R2,#0,pdata_i_loop
+        SJMP pdata_i_end
+pdata_i_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        MOVX @R0,A
+        INC R0
+        DJNZ R2,pdata_i_loop
+pdata_i_end:
+
+; ---------------------------------------------------------------------------
+; Copy-initialization, 16-bit address space.
+; The destination pointer is kept in R2:R3 and the table pointer in DPTR, so
+; the MOVC byte and the MOVX store can both advance independently.  At the end
+; R2:R3 = SFB(dst) + S and DPTR = SFB(dst_ID) + S.
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_XDATA_I
+__INIT_XDATA_I:
+        MOV R2,#LOW(SFB(XDATA_I))
+        MOV R3,#HIGH(SFB(XDATA_I))
+        MOV DPTR,#SFB(XDATA_ID)
+        MOV R0,#LOW(SFE(XDATA_I)-SFB(XDATA_I)+1)
+        MOV R1,#HIGH(SFE(XDATA_I)-SFB(XDATA_I)+0x100)
+        SJMP xdata_i_test
+xdata_i_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        MOV R5,DPL
+        MOV R6,DPH
+        MOV DPL,R2
+        MOV DPH,R3
+        MOVX @DPTR,A
+        INC DPTR
+        MOV R2,DPL
+        MOV R3,DPH
+        MOV DPL,R5
+        MOV DPH,R6
+xdata_i_test:
+        DJNZ R0,xdata_i_loop
+        DJNZ R1,xdata_i_loop
+
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC __INIT_IXDATA_I
+__INIT_IXDATA_I:
+        MOV R2,#LOW(SFB(IXDATA_I))
+        MOV R3,#HIGH(SFB(IXDATA_I))
+        MOV DPTR,#SFB(IXDATA_ID)
+        MOV R0,#LOW(SFE(IXDATA_I)-SFB(IXDATA_I)+1)
+        MOV R1,#HIGH(SFE(IXDATA_I)-SFB(IXDATA_I)+0x100)
+        SJMP ixdata_i_test
+ixdata_i_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        MOV R5,DPL
+        MOV R6,DPH
+        MOV DPL,R2
+        MOV DPH,R3
+        MOVX @DPTR,A
+        INC DPTR
+        MOV R2,DPL
+        MOV R3,DPH
+        MOV DPL,R5
+        MOV DPH,R6
+ixdata_i_test:
+        DJNZ R0,ixdata_i_loop
+        DJNZ R1,ixdata_i_loop
+
+; ---------------------------------------------------------------------------
+; ?call_main: call main through the banked call helper and, if it ever
+; returns, call exit the same way.  __skip_segment_init is the label the
+; low-level hook jumps to and sits at the first byte of this part, so the
+; jump always lands at the head of the tail of the chain.
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC ?call_main
+__skip_segment_init:
+?call_main:
+        MOV DPL,#LOW(main)
+        MOV DPH,#HIGH(main)
+        MOV A,#BYTE3(main)
+        LCALL ?BCALL
+        MOV DPL,#LOW(exit)
+        MOV DPH,#HIGH(exit)
+        MOV A,#BYTE3(exit)
+        LCALL ?BCALL
+
+; ---------------------------------------------------------------------------
+; ?cexit: the halt loop that main reaches when it returns.  The three NOPs
+; meet the ROM-monitor instruction spacing; the SJMP is a permanent branch to
+; the first NOP, so the stack is never touched and there is no RET.
+        RSEG CSTART:CODE:NOROOT(0)
+        PUBLIC exit
+        PUBLIC ?C_EXIT
+        PUBLIC ?ROM_MONITOR_NOPS
+exit:
+?C_EXIT:
+?ROM_MONITOR_NOPS:
+        NOP
+        NOP
+        NOP
+        SJMP exit
+
+        END

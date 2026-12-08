@@ -1,0 +1,175 @@
+        NAME switch_dispatch
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+        PUBLIC ?US_SWITCH_DENSE
+        PUBLIC ?UC_SWITCH_SPARSE
+        PUBLIC ?UC_JMP_IF_IN_RANGE
+        PUBLIC ?UC_JMP_IF_VALUE
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+; Dense 16-bit switch dispatch.
+; Input:  R0 -> selector in IDATA (two bytes, low first); the return address
+;         points at the table that follows the LCALL.  R1 is preserved.
+; Table:  DW base; DB span; DW outside_or_default; DW case[0]..case[span].
+; The selector is reduced modulo the base block; a selector before the base or
+; above base+span takes the outside entry.  The routine jumps to the selected
+; case and never comes back to the instruction after the LCALL.
+?US_SWITCH_DENSE:
+        POP DPH
+        POP DPL
+        MOV A,R1
+        PUSH ACC
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        CLR C
+        MOV B,@R0
+        XCH A,B
+        SUBB A,B
+        MOV R1,A
+        INC R0
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        MOV B,@R0
+        XCH A,B
+        SUBB A,B
+        JNZ sd_above_block
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        CLR C
+        SUBB A,R1
+        JC sd_outside
+        MOV A,R1
+        INC A
+        SJMP sd_scale
+sd_above_block:
+        INC DPTR
+sd_outside:
+        CLR A
+sd_scale:
+        MOV B,#0x02
+        MUL AB
+        ADD A,DPL
+        MOV DPL,A
+        MOV A,B
+        ADDC A,DPH
+        MOV DPH,A
+        POP ACC
+        MOV R1,A
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        PUSH ACC
+        CLR A
+        MOVC A,@A+DPTR
+        PUSH ACC
+        RET
+
+; Sparse 8-bit switch dispatch.
+; Input:  A = selector; the return address points at the table after the LCALL.
+;         R4 is saved and restored.
+; Table:  DB range_count; (DB first, DB last, DW target) * range_count;
+;         DB single_count; (DB value, DW target) * single_count; DW default.
+; Ranges and values must be sorted; a matching range or value jumps to its
+; target, otherwise the default target is taken.
+?UC_SWITCH_SPARSE:
+        POP DPH
+        POP DPL
+        XCH A,R4
+        PUSH ACC
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        JZ us_no_ranges
+us_range_loop:
+        LCALL ?UC_JMP_IF_IN_RANGE
+        DEC A
+        JNZ us_range_loop
+us_no_ranges:
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        JZ us_no_singles
+us_single_loop:
+        LCALL ?UC_JMP_IF_VALUE
+        DEC A
+        JNZ us_single_loop
+us_no_singles:
+us_matched:
+        POP ACC
+        MOV R4,A
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        PUSH ACC
+        CLR A
+        MOVC A,@A+DPTR
+        PUSH ACC
+        RET
+
+; One sparse range entry.
+; Input:  A = entries left, R4 = selector, DPTR -> (first, last, target).
+; Match:  drops the sparse return address and jumps to the shared tail.
+; Miss:   DPTR skips first/last and the two target bytes, A is unchanged.
+?UC_JMP_IF_IN_RANGE:
+        PUSH ACC
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        SETB C
+        SUBB A,R4
+        JNC jr_skip_entry
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        CLR C
+        SUBB A,R4
+        JC jr_skip_target
+        POP ACC
+        POP ACC
+        POP ACC
+        LJMP us_matched
+jr_skip_entry:
+        INC DPTR
+jr_skip_target:
+        INC DPTR
+        INC DPTR
+        POP ACC
+        RET
+
+; One sparse single-value entry.
+; Input:  A = entries left, R4 = selector, DPTR -> (value, target).
+; Match:  drops the sparse return address and jumps to the shared tail.
+; Miss:   DPTR skips the value and the two target bytes, A is unchanged.
+?UC_JMP_IF_VALUE:
+        PUSH ACC
+        CLR A
+        MOVC A,@A+DPTR
+        INC DPTR
+        XRL A,R4
+        JNZ jv_skip_entry
+        POP ACC
+        POP ACC
+        POP ACC
+        LJMP us_matched
+jv_skip_entry:
+        INC DPTR
+        INC DPTR
+        POP ACC
+        RET
+
+        END

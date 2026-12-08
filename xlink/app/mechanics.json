@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "values": [
+    {"name": "record layout table", "group": "object format", "value": "0x5cefa8, 203 record kinds", "source": "function 0x545080 / 0x45ec90"},
+    {"name": "noroot flag", "group": "object format", "value": "SPA bit 0x80", "source": "xlib listing vs object bytes"},
+    {"name": "reorder flag (not keep-with-next)", "group": "object format", "value": "SPA bit 0x20", "source": "compiler listings 'keep-with-next' vs object bytes"},
+    {"name": "alignment", "group": "object format", "value": "SPA low 5 bits, 2^n bytes", "source": "map 'align' column"},
+    {"name": "weak symbol kind", "group": "symbols", "value": 24, "source": "xlib name table TENTAT_REL"},
+    {"name": "weak copy kept", "group": "symbols", "value": "earliest module in input order", "source": "original map __Constant_14 in cGP_stub"},
+    {"name": "number base in command lines", "group": "command line", "value": 16, "source": "map ?ABS_ENTRY_MOD (_NR_OF_VIRTUAL_REGISTERS=10 -> 0x10)"},
+    {"name": "packed placement order", "group": "placement", "value": "biggest block first, first fit", "source": "original map address order"},
+    {"name": "sort insertion threshold", "group": "placement", "value": 32, "source": "MSVC std::sort (matched against relay order)", "estimated": true},
+    {"name": "sort input order of equal blocks", "group": "placement", "value": "segment list order, then module order", "estimated": true},
+    {"name": "parts selected like the original", "group": "results", "value": 6596, "unit": "parts", "source": "scratch/cmp.sh against List_orig map"},
+    {"name": "parts at the original address", "group": "results", "value": 6096, "unit": "parts", "source": "scratch/cmp.sh against List_orig map"},
+    {"name": "HEX bytes with original placement", "group": "results", "value": "identical", "source": "XL_FORCE_MAP test vs original GenericApp.hex"},
+    {"name": "hex record length", "group": "output", "value": 16, "unit": "bytes", "source": "original GenericApp.hex"},
+    {"name": "CODE memory", "group": "summary", "value": 229573, "unit": "bytes", "source": "original console output"},
+    {"name": "DATA memory", "group": "summary", "value": 32, "unit": "bytes", "source": "original console output"},
+    {"name": "XDATA memory", "group": "summary", "value": 6790, "unit": "bytes", "source": "original console output"},
+    {"name": "IDATA memory", "group": "summary", "value": 192, "unit": "bytes", "source": "original console output"},
+    {"name": "CONST memory", "group": "summary", "value": 1017, "unit": "bytes", "source": "original console output"},
+    {"name": "map header wrap width", "group": "list file", "value": 49, "unit": "characters", "source": "original GenericApp.map"},
+    {"name": "exit code on errors", "group": "command line", "value": 2, "estimated": true},
+    {"name": "exit code on fatal error", "group": "command line", "value": 3, "source": "original run with unopenable list file"}
+  ]
+}

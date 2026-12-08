@@ -1,0 +1,525 @@
+        NAME banked_cc2530_test
+
+        EXTERN ?BCALL
+        EXTERN ?BRET
+        EXTERN ?BDISPATCH
+        EXTERN ?BANKED_ENTER_XDATA
+        EXTERN ?BANKED_LEAVE_XDATA
+        EXTERN ?CBANK
+
+        PUBLIC test_entry
+        PUBLIC ?V0
+        PUBLIC ?VB
+        PUBLIC ?XSP
+        PUBLIC ?RESET_CODE_BANK
+        PUBLIC enter_return
+        PUBLIC leave_return
+        PUBLIC seq_return
+        PUBLIC bcall_return
+        PUBLIC bdispatch_return
+        PUBLIC bcall_target
+        PUBLIC dispatch_target
+        PUBLIC dispatch_relay_data
+
+        RSEG VREG:IDATA:NOROOT(0)
+?V0:    DS 16
+?VB:    DS 1
+?XSP:   DS 2
+?RESET_CODE_BANK: DS 1
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+cur:            DS 28
+st_a:           DS 1
+st_psw:         DS 1
+st_r0:          DS 1
+st_r1:          DS 1
+st_r2:          DS 1
+st_r3:          DS 1
+st_r4:          DS 1
+st_r5:          DS 1
+st_r6:          DS 1
+st_r7:          DS 1
+st_b:           DS 1
+st_dpl:         DS 1
+st_dph:         DS 1
+st_sp:          DS 1
+st_stack:       DS 8
+base_lo:        DS 1
+base_hi:        DS 1
+neg_fs:         DS 1
+nv_var:         DS 1
+vec_ptr:        DS 2
+remaining:      DS 2
+marker:         DS 1
+tmp:            DS 1
+
+        RSEG TEST_X:XDATA:NOROOT(0)
+xanchor:        DS 1
+
+SNAPSHOT MACRO
+        MOV st_a,A
+        MOV st_psw,PSW
+        MOV st_r0,R0
+        MOV st_r1,R1
+        MOV st_r2,R2
+        MOV st_r3,R3
+        MOV st_r4,R4
+        MOV st_r5,R5
+        MOV st_r6,R6
+        MOV st_r7,R7
+        MOV st_b,B
+        MOV st_dpl,DPL
+        MOV st_dph,DPH
+        MOV st_sp,SP
+        MOV PSW,#0
+        MOV A,cur+23
+        ADD A,#1
+        MOV R0,A
+        MOV A,@R0
+        MOV st_stack+0,A
+        INC R0
+        MOV A,@R0
+        MOV st_stack+1,A
+        INC R0
+        MOV A,@R0
+        MOV st_stack+2,A
+        INC R0
+        MOV A,@R0
+        MOV st_stack+3,A
+        INC R0
+        MOV A,@R0
+        MOV st_stack+4,A
+        INC R0
+        MOV A,@R0
+        MOV st_stack+5,A
+        INC R0
+        MOV A,@R0
+        MOV st_stack+6,A
+        INC R0
+        MOV A,@R0
+        MOV st_stack+7,A
+        ENDM
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x80
+        MOV DPTR,#vectors
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        MOV A,#@@COUNT_LO@@
+        MOV remaining,A
+        MOV A,#@@COUNT_HI@@
+        MOV remaining+1,A
+main_loop:
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+        MOV SP,#0x80
+        LCALL load_vector
+        LCALL prepare_vector
+        LCALL run_enter
+@@RUN_LEAVE_SEQ@@
+        LCALL run_bcall
+        LCALL run_bdispatch
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        SJMP main_loop
+main_done:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+load_vector:
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        MOV R0,#cur
+        MOV R2,#28
+load_vector_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R2,load_vector_loop
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        RET
+
+prepare_vector:
+        MOV A,cur+1
+        CLR C
+        SUBB A,cur+0
+        MOV base_lo,A
+        MOV A,cur+2
+        SUBB A,#0
+        MOV base_hi,A
+        MOV A,cur+0
+        CLR C
+        SUBB A,#8
+        MOV nv_var,A
+        MOV A,cur+0
+        CPL A
+        INC A
+        MOV neg_fs,A
+        RET
+
+fill_window:
+        MOV A,base_lo
+        CLR C
+        SUBB A,#4
+        MOV tmp,A
+        MOV A,base_hi
+        SUBB A,#0
+        MOV DPH,A
+        MOV DPL,tmp
+        MOV R0,#0
+        MOV R2,#40
+fill_window_loop:
+        MOV A,R0
+        XRL A,#0x5A
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R2,fill_window_loop
+        RET
+
+set_common:
+        MOV A,cur+22
+        MOV ?VB,A
+        MOV R0,#?V0
+        MOV R2,#16
+        MOV A,cur+21
+        MOV R1,A
+set_vreg_loop:
+        MOV A,R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        DJNZ R2,set_vreg_loop
+        MOV A,cur+20
+        MOV ?CBANK,A
+        MOV A,cur+3
+        JZ clear_ea
+        SETB 0xAF
+        SJMP ea_done
+clear_ea:
+        CLR 0xAF
+ea_done:
+        MOV A,cur+19
+        ANL A,#0x0F
+        MOV DPTR,#psw_table
+        MOVC A,@A+DPTR
+        MOV tmp,A
+        MOV B,cur+16
+        MOV DPL,cur+17
+        MOV DPH,cur+18
+        MOV PSW,tmp
+        MOV R0,cur+7
+        MOV R1,cur+8
+        MOV R2,cur+9
+        MOV R3,cur+10
+        MOV R4,cur+11
+        MOV R5,cur+12
+        MOV R6,cur+13
+        MOV R7,cur+14
+        RET
+
+write_leave_frame:
+        MOV DPL,base_lo
+        MOV DPH,base_hi
+        MOV A,cur+13
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,cur+22
+        MOVX @DPTR,A
+        INC DPTR
+        MOV R0,#?V0
+        MOV R2,nv_var
+        MOV A,R2
+        JZ leave_vreg_done
+leave_vreg_write:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R2,leave_vreg_write
+leave_vreg_done:
+        MOV A,cur+14
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#LOW(leave_return)
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#HIGH(leave_return)
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,cur+4
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,cur+24
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,cur+25
+        MOVX @DPTR,A
+        RET
+
+set_old_xsp:
+        MOV A,cur+1
+        MOV ?XSP,A
+        MOV A,cur+2
+        MOV ?XSP+1,A
+        RET
+
+set_frame_xsp:
+        MOV A,base_lo
+        MOV ?XSP,A
+        MOV A,base_hi
+        MOV ?XSP+1,A
+        RET
+
+emit_record:
+        LCALL print_window
+        MOV R0,#st_a
+        MOV R2,#14
+emit_saved:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,emit_saved
+        MOV A,?XSP
+        LCALL print_hex_byte
+        MOV A,?XSP+1
+        LCALL print_hex_byte
+        MOV A,?VB
+        LCALL print_hex_byte
+        MOV R0,#?V0
+        MOV R2,#16
+emit_vreg:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,emit_vreg
+        MOV A,?CBANK
+        LCALL print_hex_byte
+        CLR A
+        MOV C,0xAF
+        RLC A
+        LCALL print_hex_byte
+        MOV R0,#st_stack
+        MOV R2,#8
+emit_stack:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,emit_stack
+        MOV A,marker
+        LCALL print_hex_byte
+        MOV DPTR,#dispatch_relay_data
+        CLR A
+        MOVC A,@A+DPTR
+        LCALL print_hex_byte
+        MOV DPTR,#dispatch_relay_data
+        MOV A,#1
+        MOVC A,@A+DPTR
+        LCALL print_hex_byte
+        MOV DPTR,#dispatch_relay_data
+        MOV A,#2
+        MOVC A,@A+DPTR
+        LCALL print_hex_byte
+        LCALL newline
+        RET
+
+print_window:
+        MOV A,base_lo
+        CLR C
+        SUBB A,#4
+        MOV R0,A
+        MOV A,base_hi
+        SUBB A,#0
+        MOV R1,A
+        MOV R2,#40
+print_window_loop:
+        MOV DPL,R0
+        MOV DPH,R1
+        MOVX A,@DPTR
+        MOV tmp,A
+        INC R0
+        MOV A,R0
+        JNZ print_window_no_high
+        INC R1
+print_window_no_high:
+        MOV A,tmp
+        LCALL print_hex_byte
+        DJNZ R2,print_window_loop
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+newline:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+run_enter:
+        LCALL fill_window
+        MOV A,#0
+        MOV marker,A
+        LCALL set_common
+        LCALL set_old_xsp
+        MOV A,cur+23
+        MOV SP,A
+        MOV A,cur+5
+        PUSH ACC
+        MOV A,cur+6
+        PUSH ACC
+        MOV A,cur+4
+        PUSH ACC
+        MOV A,neg_fs
+        LCALL ?BANKED_ENTER_XDATA
+enter_return:
+        SNAPSHOT
+        LCALL emit_record
+        MOV SP,#0x82
+        RET
+
+run_leave:
+        LCALL fill_window
+        LCALL write_leave_frame
+        MOV A,#0
+        MOV marker,A
+        LCALL set_common
+        LCALL set_frame_xsp
+        MOV A,cur+23
+        MOV SP,A
+        MOV A,nv_var
+        MOV R7,A
+        LJMP ?BANKED_LEAVE_XDATA
+leave_return:
+        SNAPSHOT
+        LCALL emit_record
+        MOV SP,#0x82
+        RET
+
+run_sequence:
+        LCALL fill_window
+        MOV A,#0
+        MOV marker,A
+        LCALL set_common
+        LCALL set_old_xsp
+        MOV A,cur+23
+        MOV SP,A
+        MOV A,#LOW(seq_return)
+        PUSH ACC
+        MOV A,#HIGH(seq_return)
+        PUSH ACC
+        MOV A,cur+4
+        PUSH ACC
+        MOV A,neg_fs
+        LCALL ?BANKED_ENTER_XDATA
+        MOV A,nv_var
+        MOV R7,A
+        LJMP ?BANKED_LEAVE_XDATA
+seq_return:
+        SNAPSHOT
+        LCALL emit_record
+        MOV SP,#0x82
+        RET
+
+run_bcall:
+        LCALL fill_window
+        MOV A,#0
+        MOV marker,A
+        LCALL set_common
+        LCALL set_old_xsp
+        MOV A,cur+23
+        MOV SP,A
+        MOV A,cur+4
+        MOV DPTR,#bcall_target
+        LCALL ?BCALL
+bcall_return:
+        SNAPSHOT
+        LCALL emit_record
+        MOV SP,#0x82
+        RET
+
+bcall_target:
+        PUSH ACC
+        PUSH DPL
+        PUSH DPH
+        MOV A,cur+26
+        MOV marker,A
+        MOV DPL,base_lo
+        MOV DPH,base_hi
+        MOV A,?CBANK
+        MOVX @DPTR,A
+        POP DPH
+        POP DPL
+        POP ACC
+        LJMP ?BRET
+
+run_bdispatch:
+        LCALL fill_window
+        MOV A,#0
+        MOV marker,A
+        LCALL set_common
+        LCALL set_old_xsp
+        MOV A,cur+23
+        MOV SP,A
+        LCALL dispatch_relay
+bdispatch_return:
+        SNAPSHOT
+        LCALL emit_record
+        MOV SP,#0x82
+        RET
+
+dispatch_relay:
+        LCALL ?BDISPATCH
+dispatch_relay_data:
+        DC24 dispatch_target
+
+dispatch_target:
+        MOV A,cur+26
+        MOV marker,A
+        LJMP ?BRET
+
+psw_table:
+        DB 0xE4,0x64,0xE0,0x60,0x84,0x04,0x80,0x00
+        DB 0xEC,0x6C,0xE8,0x68,0xF4,0x74,0xFC,0x7C
+
+vectors:
+#include "banked_cc2530_vectors.inc"
+
+        END test_entry

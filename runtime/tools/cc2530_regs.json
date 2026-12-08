@@ -1,0 +1,3413 @@
+{
+  "sfr": [
+    {
+      "name": "P0",
+      "addr": "0x80",
+      "width": 8,
+      "note": "porta 0"
+    },
+    {
+      "name": "SP",
+      "addr": "0x81",
+      "width": 8,
+      "note": "puntatore di stack"
+    },
+    {
+      "name": "DPL0",
+      "addr": "0x82",
+      "width": 8,
+      "note": "puntatore dati 0, byte basso"
+    },
+    {
+      "name": "DPH0",
+      "addr": "0x83",
+      "width": 8,
+      "note": "puntatore dati 0, byte alto"
+    },
+    {
+      "name": "DPL1",
+      "addr": "0x84",
+      "width": 8,
+      "note": "puntatore dati 1, byte basso"
+    },
+    {
+      "name": "DPH1",
+      "addr": "0x85",
+      "width": 8,
+      "note": "puntatore dati 1, byte alto"
+    },
+    {
+      "name": "U0CSR",
+      "addr": "0x86",
+      "width": 8,
+      "note": "controllo e stato della USART 0"
+    },
+    {
+      "name": "PCON",
+      "addr": "0x87",
+      "width": 8,
+      "note": "controllo delle modalita' di alimentazione"
+    },
+    {
+      "name": "TCON",
+      "addr": "0x88",
+      "width": 8,
+      "note": "flag di interrupt"
+    },
+    {
+      "name": "P0IFG",
+      "addr": "0x89",
+      "width": 8,
+      "note": "flag di interrupt della porta 0"
+    },
+    {
+      "name": "P1IFG",
+      "addr": "0x8A",
+      "width": 8,
+      "note": "flag di interrupt della porta 1"
+    },
+    {
+      "name": "P2IFG",
+      "addr": "0x8B",
+      "width": 8,
+      "note": "flag di interrupt della porta 2"
+    },
+    {
+      "name": "PICTL",
+      "addr": "0x8C",
+      "width": 8,
+      "note": "maschera e fronte degli interrupt di porta"
+    },
+    {
+      "name": "P1IEN",
+      "addr": "0x8D",
+      "width": 8,
+      "note": "maschera interrupt della porta 1"
+    },
+    {
+      "name": "_SFR8E",
+      "addr": "0x8E",
+      "width": 8,
+      "note": "indirizzo riservato (nome di comodo, non nel datasheet)"
+    },
+    {
+      "name": "P0INP",
+      "addr": "0x8F",
+      "width": 8,
+      "note": "modalita' di ingresso della porta 0"
+    },
+    {
+      "name": "P1",
+      "addr": "0x90",
+      "width": 8,
+      "note": "porta 1"
+    },
+    {
+      "name": "RFIRQF1",
+      "addr": "0x91",
+      "width": 8,
+      "note": "flag di interrupt radio, parte alta"
+    },
+    {
+      "name": "DPS",
+      "addr": "0x92",
+      "width": 8,
+      "note": "selezione del puntatore dati"
+    },
+    {
+      "name": "MPAGE",
+      "addr": "0x93",
+      "width": 8,
+      "note": "pagina di memoria per MOVX @Ri"
+    },
+    {
+      "name": "T2CTRL",
+      "addr": "0x94",
+      "width": 8,
+      "note": "controllo del timer 2"
+    },
+    {
+      "name": "ST0",
+      "addr": "0x95",
+      "width": 8,
+      "note": "sleep timer, byte 0"
+    },
+    {
+      "name": "ST1",
+      "addr": "0x96",
+      "width": 8,
+      "note": "sleep timer, byte 1"
+    },
+    {
+      "name": "ST2",
+      "addr": "0x97",
+      "width": 8,
+      "note": "sleep timer, byte 2"
+    },
+    {
+      "name": "S0CON",
+      "addr": "0x98",
+      "width": 8,
+      "note": "flag di interrupt 2"
+    },
+    {
+      "name": "_SFR99",
+      "addr": "0x99",
+      "width": 8,
+      "note": "indirizzo riservato (nome di comodo, non nel datasheet)"
+    },
+    {
+      "name": "IEN2",
+      "addr": "0x9A",
+      "width": 8,
+      "note": "abilitazione interrupt 2"
+    },
+    {
+      "name": "S1CON",
+      "addr": "0x9B",
+      "width": 8,
+      "note": "flag di interrupt 3"
+    },
+    {
+      "name": "T2CSPCFG",
+      "addr": "0x9C",
+      "width": 8,
+      "note": "nome legacy di T2EVTCFG (non nel datasheet)"
+    },
+    {
+      "name": "T2EVTCFG",
+      "addr": "0x9C",
+      "width": 8,
+      "note": "configurazione degli eventi del timer 2"
+    },
+    {
+      "name": "SLEEPSTA",
+      "addr": "0x9D",
+      "width": 8,
+      "note": "stato della modalita' sleep"
+    },
+    {
+      "name": "CLKCONSTA",
+      "addr": "0x9E",
+      "width": 8,
+      "note": "stato del clock di sistema"
+    },
+    {
+      "name": "FMAP",
+      "addr": "0x9F",
+      "width": 8,
+      "note": "mappatura del banco di flash"
+    },
+    {
+      "name": "P2",
+      "addr": "0xA0",
+      "width": 8,
+      "note": "porta 2 (cinque pin)"
+    },
+    {
+      "name": "T2IRQF",
+      "addr": "0xA1",
+      "width": 8,
+      "note": "flag di interrupt del timer 2"
+    },
+    {
+      "name": "T2M0",
+      "addr": "0xA2",
+      "width": 8,
+      "note": "registro multiplexato 0 del timer 2"
+    },
+    {
+      "name": "T2M1",
+      "addr": "0xA3",
+      "width": 8,
+      "note": "registro multiplexato 1 del timer 2"
+    },
+    {
+      "name": "T2MOVF0",
+      "addr": "0xA4",
+      "width": 8,
+      "note": "registro di overflow multiplexato 0 del timer 2"
+    },
+    {
+      "name": "T2MOVF1",
+      "addr": "0xA5",
+      "width": 8,
+      "note": "registro di overflow multiplexato 1 del timer 2"
+    },
+    {
+      "name": "T2MOVF2",
+      "addr": "0xA6",
+      "width": 8,
+      "note": "registro di overflow multiplexato 2 del timer 2"
+    },
+    {
+      "name": "T2IRQM",
+      "addr": "0xA7",
+      "width": 8,
+      "note": "maschera interrupt del timer 2"
+    },
+    {
+      "name": "IEN0",
+      "addr": "0xA8",
+      "width": 8,
+      "note": "abilitazione interrupt 0"
+    },
+    {
+      "name": "IP0",
+      "addr": "0xA9",
+      "width": 8,
+      "note": "priorita' interrupt 0"
+    },
+    {
+      "name": "_SFRAA",
+      "addr": "0xAA",
+      "width": 8,
+      "note": "indirizzo riservato (nome di comodo, non nel datasheet)"
+    },
+    {
+      "name": "P0IEN",
+      "addr": "0xAB",
+      "width": 8,
+      "note": "maschera interrupt della porta 0"
+    },
+    {
+      "name": "P2IEN",
+      "addr": "0xAC",
+      "width": 8,
+      "note": "maschera interrupt della porta 2"
+    },
+    {
+      "name": "STLOAD",
+      "addr": "0xAD",
+      "width": 8,
+      "note": "stato di caricamento dello sleep timer"
+    },
+    {
+      "name": "PMUX",
+      "addr": "0xAE",
+      "width": 8,
+      "note": "mux del segnale di power-down"
+    },
+    {
+      "name": "T1STAT",
+      "addr": "0xAF",
+      "width": 8,
+      "note": "stato del timer 1"
+    },
+    {
+      "name": "_SFRB0",
+      "addr": "0xB0",
+      "width": 8,
+      "note": "indirizzo riservato (nome di comodo, non nel datasheet)"
+    },
+    {
+      "name": "ENCDI",
+      "addr": "0xB1",
+      "width": 8,
+      "note": "dato in ingresso al coprocessore AES"
+    },
+    {
+      "name": "ENCDO",
+      "addr": "0xB2",
+      "width": 8,
+      "note": "dato in uscita dal coprocessore AES"
+    },
+    {
+      "name": "ENCCS",
+      "addr": "0xB3",
+      "width": 8,
+      "note": "controllo e stato del coprocessore AES"
+    },
+    {
+      "name": "ADCCON1",
+      "addr": "0xB4",
+      "width": 8,
+      "note": "controllo ADC 1"
+    },
+    {
+      "name": "ADCCON2",
+      "addr": "0xB5",
+      "width": 8,
+      "note": "controllo ADC 2"
+    },
+    {
+      "name": "ADCCON3",
+      "addr": "0xB6",
+      "width": 8,
+      "note": "controllo ADC 3"
+    },
+    {
+      "name": "_SFRB7",
+      "addr": "0xB7",
+      "width": 8,
+      "note": "indirizzo riservato (nome di comodo, non nel datasheet)"
+    },
+    {
+      "name": "IEN1",
+      "addr": "0xB8",
+      "width": 8,
+      "note": "abilitazione interrupt 1"
+    },
+    {
+      "name": "IP1",
+      "addr": "0xB9",
+      "width": 8,
+      "note": "priorita' interrupt 1"
+    },
+    {
+      "name": "ADCL",
+      "addr": "0xBA",
+      "width": 8,
+      "note": "dato ADC, byte basso"
+    },
+    {
+      "name": "ADCH",
+      "addr": "0xBB",
+      "width": 8,
+      "note": "dato ADC, byte alto"
+    },
+    {
+      "name": "RNDL",
+      "addr": "0xBC",
+      "width": 8,
+      "note": "generatore di numeri casuali, byte basso"
+    },
+    {
+      "name": "RNDH",
+      "addr": "0xBD",
+      "width": 8,
+      "note": "generatore di numeri casuali, byte alto"
+    },
+    {
+      "name": "SLEEPCMD",
+      "addr": "0xBE",
+      "width": 8,
+      "note": "comando della modalita' sleep"
+    },
+    {
+      "name": "RFERRF",
+      "addr": "0xBF",
+      "width": 8,
+      "note": "flag di errore della radio"
+    },
+    {
+      "name": "IRCON",
+      "addr": "0xC0",
+      "width": 8,
+      "note": "flag di interrupt 4"
+    },
+    {
+      "name": "U0DBUF",
+      "addr": "0xC1",
+      "width": 8,
+      "note": "buffer dati della USART 0"
+    },
+    {
+      "name": "U0BAUD",
+      "addr": "0xC2",
+      "width": 8,
+      "note": "controllo del baud rate della USART 0"
+    },
+    {
+      "name": "T2MSEL",
+      "addr": "0xC3",
+      "width": 8,
+      "note": "selezione del multiplexer del timer 2"
+    },
+    {
+      "name": "U0UCR",
+      "addr": "0xC4",
+      "width": 8,
+      "note": "controllo UART della USART 0"
+    },
+    {
+      "name": "U0GCR",
+      "addr": "0xC5",
+      "width": 8,
+      "note": "controllo generico della USART 0"
+    },
+    {
+      "name": "CLKCONCMD",
+      "addr": "0xC6",
+      "width": 8,
+      "note": "comando del clock di sistema"
+    },
+    {
+      "name": "MEMCTR",
+      "addr": "0xC7",
+      "width": 8,
+      "note": "controllo del sistema di memoria"
+    },
+    {
+      "name": "_SFRC8",
+      "addr": "0xC8",
+      "width": 8,
+      "note": "indirizzo riservato (nome di comodo, non nel datasheet)"
+    },
+    {
+      "name": "WDCTL",
+      "addr": "0xC9",
+      "width": 8,
+      "note": "controllo del watchdog"
+    },
+    {
+      "name": "T3CNT",
+      "addr": "0xCA",
+      "width": 8,
+      "note": "contatore del timer 3"
+    },
+    {
+      "name": "T3CTL",
+      "addr": "0xCB",
+      "width": 8,
+      "note": "controllo del timer 3"
+    },
+    {
+      "name": "T3CCTL0",
+      "addr": "0xCC",
+      "width": 8,
+      "note": "controllo del canale 0 del timer 3"
+    },
+    {
+      "name": "T3CC0",
+      "addr": "0xCD",
+      "width": 8,
+      "note": "valore di compare canale 0 del timer 3"
+    },
+    {
+      "name": "T3CCTL1",
+      "addr": "0xCE",
+      "width": 8,
+      "note": "controllo del canale 1 del timer 3"
+    },
+    {
+      "name": "T3CC1",
+      "addr": "0xCF",
+      "width": 8,
+      "note": "valore di compare canale 1 del timer 3"
+    },
+    {
+      "name": "PSW",
+      "addr": "0xD0",
+      "width": 8,
+      "note": "parola di stato del programma"
+    },
+    {
+      "name": "DMAIRQ",
+      "addr": "0xD1",
+      "width": 8,
+      "note": "flag di interrupt DMA"
+    },
+    {
+      "name": "DMA1CFGL",
+      "addr": "0xD2",
+      "width": 8,
+      "note": "indirizzo di configurazione DMA canali 1-4, byte basso"
+    },
+    {
+      "name": "DMA1CFGH",
+      "addr": "0xD3",
+      "width": 8,
+      "note": "indirizzo di configurazione DMA canali 1-4, byte alto"
+    },
+    {
+      "name": "DMA0CFGL",
+      "addr": "0xD4",
+      "width": 8,
+      "note": "indirizzo di configurazione DMA canale 0, byte basso"
+    },
+    {
+      "name": "DMA0CFGH",
+      "addr": "0xD5",
+      "width": 8,
+      "note": "indirizzo di configurazione DMA canale 0, byte alto"
+    },
+    {
+      "name": "DMAARM",
+      "addr": "0xD6",
+      "width": 8,
+      "note": "armamento dei canali DMA"
+    },
+    {
+      "name": "DMAREQ",
+      "addr": "0xD7",
+      "width": 8,
+      "note": "richiesta e stato di avvio DMA"
+    },
+    {
+      "name": "TIMIF",
+      "addr": "0xD8",
+      "width": 8,
+      "note": "maschera e flag di interrupt dei timer 1/3/4"
+    },
+    {
+      "name": "RFD",
+      "addr": "0xD9",
+      "width": 8,
+      "note": "dato radio, accesso alle FIFO"
+    },
+    {
+      "name": "T1CC0L",
+      "addr": "0xDA",
+      "width": 8,
+      "note": "valore capture/compare canale 0 del timer 1, byte basso"
+    },
+    {
+      "name": "T1CC0H",
+      "addr": "0xDB",
+      "width": 8,
+      "note": "valore capture/compare canale 0 del timer 1, byte alto"
+    },
+    {
+      "name": "T1CC1L",
+      "addr": "0xDC",
+      "width": 8,
+      "note": "valore capture/compare canale 1 del timer 1, byte basso"
+    },
+    {
+      "name": "T1CC1H",
+      "addr": "0xDD",
+      "width": 8,
+      "note": "valore capture/compare canale 1 del timer 1, byte alto"
+    },
+    {
+      "name": "T1CC2L",
+      "addr": "0xDE",
+      "width": 8,
+      "note": "valore capture/compare canale 2 del timer 1, byte basso"
+    },
+    {
+      "name": "T1CC2H",
+      "addr": "0xDF",
+      "width": 8,
+      "note": "valore capture/compare canale 2 del timer 1, byte alto"
+    },
+    {
+      "name": "ACC",
+      "addr": "0xE0",
+      "width": 8,
+      "note": "accumulatore"
+    },
+    {
+      "name": "RFST",
+      "addr": "0xE1",
+      "width": 8,
+      "note": "comando strobe della radio"
+    },
+    {
+      "name": "T1CNTL",
+      "addr": "0xE2",
+      "width": 8,
+      "note": "contatore del timer 1, byte basso"
+    },
+    {
+      "name": "T1CNTH",
+      "addr": "0xE3",
+      "width": 8,
+      "note": "contatore del timer 1, byte alto"
+    },
+    {
+      "name": "T1CTL",
+      "addr": "0xE4",
+      "width": 8,
+      "note": "controllo e stato del timer 1"
+    },
+    {
+      "name": "T1CCTL0",
+      "addr": "0xE5",
+      "width": 8,
+      "note": "controllo capture/compare canale 0 del timer 1"
+    },
+    {
+      "name": "T1CCTL1",
+      "addr": "0xE6",
+      "width": 8,
+      "note": "controllo capture/compare canale 1 del timer 1"
+    },
+    {
+      "name": "T1CCTL2",
+      "addr": "0xE7",
+      "width": 8,
+      "note": "controllo capture/compare canale 2 del timer 1"
+    },
+    {
+      "name": "IRCON2",
+      "addr": "0xE8",
+      "width": 8,
+      "note": "flag di interrupt 5"
+    },
+    {
+      "name": "RFIRQF0",
+      "addr": "0xE9",
+      "width": 8,
+      "note": "flag di interrupt radio, parte bassa"
+    },
+    {
+      "name": "T4CNT",
+      "addr": "0xEA",
+      "width": 8,
+      "note": "contatore del timer 4"
+    },
+    {
+      "name": "T4CTL",
+      "addr": "0xEB",
+      "width": 8,
+      "note": "controllo del timer 4"
+    },
+    {
+      "name": "T4CCTL0",
+      "addr": "0xEC",
+      "width": 8,
+      "note": "controllo del canale 0 del timer 4"
+    },
+    {
+      "name": "T4CC0",
+      "addr": "0xED",
+      "width": 8,
+      "note": "valore di compare canale 0 del timer 4"
+    },
+    {
+      "name": "T4CCTL1",
+      "addr": "0xEE",
+      "width": 8,
+      "note": "controllo del canale 1 del timer 4"
+    },
+    {
+      "name": "T4CC1",
+      "addr": "0xEF",
+      "width": 8,
+      "note": "valore di compare canale 1 del timer 4"
+    },
+    {
+      "name": "B",
+      "addr": "0xF0",
+      "width": 8,
+      "note": "registro B"
+    },
+    {
+      "name": "PERCFG",
+      "addr": "0xF1",
+      "width": 8,
+      "note": "controllo dell'I/O delle periferiche"
+    },
+    {
+      "name": "ADCCFG",
+      "addr": "0xF2",
+      "width": 8,
+      "note": "nome legacy di APCFG (non nel datasheet)"
+    },
+    {
+      "name": "APCFG",
+      "addr": "0xF2",
+      "width": 8,
+      "note": "configurazione dei pin analogici"
+    },
+    {
+      "name": "P0SEL",
+      "addr": "0xF3",
+      "width": 8,
+      "note": "selezione funzione della porta 0"
+    },
+    {
+      "name": "P1SEL",
+      "addr": "0xF4",
+      "width": 8,
+      "note": "selezione funzione della porta 1"
+    },
+    {
+      "name": "P2SEL",
+      "addr": "0xF5",
+      "width": 8,
+      "note": "selezione funzione della porta 2"
+    },
+    {
+      "name": "P1INP",
+      "addr": "0xF6",
+      "width": 8,
+      "note": "modalita' di ingresso della porta 1"
+    },
+    {
+      "name": "P2INP",
+      "addr": "0xF7",
+      "width": 8,
+      "note": "modalita' di ingresso della porta 2"
+    },
+    {
+      "name": "U1CSR",
+      "addr": "0xF8",
+      "width": 8,
+      "note": "controllo e stato della USART 1"
+    },
+    {
+      "name": "U1DBUF",
+      "addr": "0xF9",
+      "width": 8,
+      "note": "buffer dati della USART 1"
+    },
+    {
+      "name": "U1BAUD",
+      "addr": "0xFA",
+      "width": 8,
+      "note": "controllo del baud rate della USART 1"
+    },
+    {
+      "name": "U1UCR",
+      "addr": "0xFB",
+      "width": 8,
+      "note": "controllo UART della USART 1"
+    },
+    {
+      "name": "U1GCR",
+      "addr": "0xFC",
+      "width": 8,
+      "note": "controllo generico della USART 1"
+    },
+    {
+      "name": "P0DIR",
+      "addr": "0xFD",
+      "width": 8,
+      "note": "direzione della porta 0"
+    },
+    {
+      "name": "P1DIR",
+      "addr": "0xFE",
+      "width": 8,
+      "note": "direzione della porta 1"
+    },
+    {
+      "name": "P2DIR",
+      "addr": "0xFF",
+      "width": 8,
+      "note": "direzione della porta 2"
+    }
+  ],
+  "bits": [
+    {
+      "name": "P0_0",
+      "sfr": "P0",
+      "bit": 0
+    },
+    {
+      "name": "P0_1",
+      "sfr": "P0",
+      "bit": 1
+    },
+    {
+      "name": "P0_2",
+      "sfr": "P0",
+      "bit": 2
+    },
+    {
+      "name": "P0_3",
+      "sfr": "P0",
+      "bit": 3
+    },
+    {
+      "name": "P0_4",
+      "sfr": "P0",
+      "bit": 4
+    },
+    {
+      "name": "P0_5",
+      "sfr": "P0",
+      "bit": 5
+    },
+    {
+      "name": "P0_6",
+      "sfr": "P0",
+      "bit": 6
+    },
+    {
+      "name": "P0_7",
+      "sfr": "P0",
+      "bit": 7
+    },
+    {
+      "name": "IT0",
+      "sfr": "TCON",
+      "bit": 0
+    },
+    {
+      "name": "RFERRIF",
+      "sfr": "TCON",
+      "bit": 1
+    },
+    {
+      "name": "IT1",
+      "sfr": "TCON",
+      "bit": 2
+    },
+    {
+      "name": "URX0IF",
+      "sfr": "TCON",
+      "bit": 3
+    },
+    {
+      "name": "_TCON4",
+      "sfr": "TCON",
+      "bit": 4
+    },
+    {
+      "name": "ADCIF",
+      "sfr": "TCON",
+      "bit": 5
+    },
+    {
+      "name": "_TCON6",
+      "sfr": "TCON",
+      "bit": 6
+    },
+    {
+      "name": "URX1IF",
+      "sfr": "TCON",
+      "bit": 7
+    },
+    {
+      "name": "P1_0",
+      "sfr": "P1",
+      "bit": 0
+    },
+    {
+      "name": "P1_1",
+      "sfr": "P1",
+      "bit": 1
+    },
+    {
+      "name": "P1_2",
+      "sfr": "P1",
+      "bit": 2
+    },
+    {
+      "name": "P1_3",
+      "sfr": "P1",
+      "bit": 3
+    },
+    {
+      "name": "P1_4",
+      "sfr": "P1",
+      "bit": 4
+    },
+    {
+      "name": "P1_5",
+      "sfr": "P1",
+      "bit": 5
+    },
+    {
+      "name": "P1_6",
+      "sfr": "P1",
+      "bit": 6
+    },
+    {
+      "name": "P1_7",
+      "sfr": "P1",
+      "bit": 7
+    },
+    {
+      "name": "ENCIF_0",
+      "sfr": "S0CON",
+      "bit": 0
+    },
+    {
+      "name": "ENCIF_1",
+      "sfr": "S0CON",
+      "bit": 1
+    },
+    {
+      "name": "_S0CON2",
+      "sfr": "S0CON",
+      "bit": 2
+    },
+    {
+      "name": "_S0CON3",
+      "sfr": "S0CON",
+      "bit": 3
+    },
+    {
+      "name": "_S0CON4",
+      "sfr": "S0CON",
+      "bit": 4
+    },
+    {
+      "name": "_S0CON5",
+      "sfr": "S0CON",
+      "bit": 5
+    },
+    {
+      "name": "_S0CON6",
+      "sfr": "S0CON",
+      "bit": 6
+    },
+    {
+      "name": "_S0CON7",
+      "sfr": "S0CON",
+      "bit": 7
+    },
+    {
+      "name": "P2_0",
+      "sfr": "P2",
+      "bit": 0
+    },
+    {
+      "name": "P2_1",
+      "sfr": "P2",
+      "bit": 1
+    },
+    {
+      "name": "P2_2",
+      "sfr": "P2",
+      "bit": 2
+    },
+    {
+      "name": "P2_3",
+      "sfr": "P2",
+      "bit": 3
+    },
+    {
+      "name": "P2_4",
+      "sfr": "P2",
+      "bit": 4
+    },
+    {
+      "name": "_P2_5",
+      "sfr": "P2",
+      "bit": 5
+    },
+    {
+      "name": "_P2_6",
+      "sfr": "P2",
+      "bit": 6
+    },
+    {
+      "name": "_P2_7",
+      "sfr": "P2",
+      "bit": 7
+    },
+    {
+      "name": "RFERRIE",
+      "sfr": "IEN0",
+      "bit": 0
+    },
+    {
+      "name": "ADCIE",
+      "sfr": "IEN0",
+      "bit": 1
+    },
+    {
+      "name": "URX0IE",
+      "sfr": "IEN0",
+      "bit": 2
+    },
+    {
+      "name": "URX1IE",
+      "sfr": "IEN0",
+      "bit": 3
+    },
+    {
+      "name": "ENCIE",
+      "sfr": "IEN0",
+      "bit": 4
+    },
+    {
+      "name": "STIE",
+      "sfr": "IEN0",
+      "bit": 5
+    },
+    {
+      "name": "_IEN06",
+      "sfr": "IEN0",
+      "bit": 6
+    },
+    {
+      "name": "EA",
+      "sfr": "IEN0",
+      "bit": 7
+    },
+    {
+      "name": "DMAIE",
+      "sfr": "IEN1",
+      "bit": 0
+    },
+    {
+      "name": "T1IE",
+      "sfr": "IEN1",
+      "bit": 1
+    },
+    {
+      "name": "T2IE",
+      "sfr": "IEN1",
+      "bit": 2
+    },
+    {
+      "name": "T3IE",
+      "sfr": "IEN1",
+      "bit": 3
+    },
+    {
+      "name": "T4IE",
+      "sfr": "IEN1",
+      "bit": 4
+    },
+    {
+      "name": "P0IE",
+      "sfr": "IEN1",
+      "bit": 5
+    },
+    {
+      "name": "_IEN16",
+      "sfr": "IEN1",
+      "bit": 6
+    },
+    {
+      "name": "_IEN17",
+      "sfr": "IEN1",
+      "bit": 7
+    },
+    {
+      "name": "DMAIF",
+      "sfr": "IRCON",
+      "bit": 0
+    },
+    {
+      "name": "T1IF",
+      "sfr": "IRCON",
+      "bit": 1
+    },
+    {
+      "name": "T2IF",
+      "sfr": "IRCON",
+      "bit": 2
+    },
+    {
+      "name": "T3IF",
+      "sfr": "IRCON",
+      "bit": 3
+    },
+    {
+      "name": "T4IF",
+      "sfr": "IRCON",
+      "bit": 4
+    },
+    {
+      "name": "P0IF",
+      "sfr": "IRCON",
+      "bit": 5
+    },
+    {
+      "name": "_IRCON6",
+      "sfr": "IRCON",
+      "bit": 6
+    },
+    {
+      "name": "STIF",
+      "sfr": "IRCON",
+      "bit": 7
+    },
+    {
+      "name": "P",
+      "sfr": "PSW",
+      "bit": 0
+    },
+    {
+      "name": "F1",
+      "sfr": "PSW",
+      "bit": 1
+    },
+    {
+      "name": "OV",
+      "sfr": "PSW",
+      "bit": 2
+    },
+    {
+      "name": "RS0",
+      "sfr": "PSW",
+      "bit": 3
+    },
+    {
+      "name": "RS1",
+      "sfr": "PSW",
+      "bit": 4
+    },
+    {
+      "name": "F0",
+      "sfr": "PSW",
+      "bit": 5
+    },
+    {
+      "name": "AC",
+      "sfr": "PSW",
+      "bit": 6
+    },
+    {
+      "name": "CY",
+      "sfr": "PSW",
+      "bit": 7
+    },
+    {
+      "name": "T3OVFIF",
+      "sfr": "TIMIF",
+      "bit": 0
+    },
+    {
+      "name": "T3CH0IF",
+      "sfr": "TIMIF",
+      "bit": 1
+    },
+    {
+      "name": "T3CH1IF",
+      "sfr": "TIMIF",
+      "bit": 2
+    },
+    {
+      "name": "T4OVFIF",
+      "sfr": "TIMIF",
+      "bit": 3
+    },
+    {
+      "name": "T4CH0IF",
+      "sfr": "TIMIF",
+      "bit": 4
+    },
+    {
+      "name": "T4CH1IF",
+      "sfr": "TIMIF",
+      "bit": 5
+    },
+    {
+      "name": "T1OVFIM",
+      "sfr": "TIMIF",
+      "bit": 6
+    },
+    {
+      "name": "_TIMIF7",
+      "sfr": "TIMIF",
+      "bit": 7
+    },
+    {
+      "name": "P2IF",
+      "sfr": "IRCON2",
+      "bit": 0
+    },
+    {
+      "name": "UTX0IF",
+      "sfr": "IRCON2",
+      "bit": 1
+    },
+    {
+      "name": "UTX1IF",
+      "sfr": "IRCON2",
+      "bit": 2
+    },
+    {
+      "name": "P1IF",
+      "sfr": "IRCON2",
+      "bit": 3
+    },
+    {
+      "name": "WDTIF",
+      "sfr": "IRCON2",
+      "bit": 4
+    },
+    {
+      "name": "_IRCON25",
+      "sfr": "IRCON2",
+      "bit": 5
+    },
+    {
+      "name": "_IRCON26",
+      "sfr": "IRCON2",
+      "bit": 6
+    },
+    {
+      "name": "_IRCON27",
+      "sfr": "IRCON2",
+      "bit": 7
+    },
+    {
+      "name": "U1ACTIVE",
+      "sfr": "U1CSR",
+      "bit": 0
+    },
+    {
+      "name": "U1TX_BYTE",
+      "sfr": "U1CSR",
+      "bit": 1
+    },
+    {
+      "name": "U1RX_BYTE",
+      "sfr": "U1CSR",
+      "bit": 2
+    },
+    {
+      "name": "U1ERR",
+      "sfr": "U1CSR",
+      "bit": 3
+    },
+    {
+      "name": "U1FE",
+      "sfr": "U1CSR",
+      "bit": 4
+    },
+    {
+      "name": "U1SLAVE",
+      "sfr": "U1CSR",
+      "bit": 5
+    },
+    {
+      "name": "U1RE",
+      "sfr": "U1CSR",
+      "bit": 6
+    },
+    {
+      "name": "U1MODE",
+      "sfr": "U1CSR",
+      "bit": 7
+    }
+  ],
+  "xreg": [
+    {
+      "name": "SRCRESMASK0",
+      "addr": "0x6160",
+      "width": 8,
+      "note": "maschera del risultato del source matching, byte 0"
+    },
+    {
+      "name": "SRCRESMASK1",
+      "addr": "0x6161",
+      "width": 8,
+      "note": "maschera del risultato del source matching, byte 1"
+    },
+    {
+      "name": "SRCRESMASK2",
+      "addr": "0x6162",
+      "width": 8,
+      "note": "maschera del risultato del source matching, byte 2"
+    },
+    {
+      "name": "SRCRESINDEX",
+      "addr": "0x6163",
+      "width": 8,
+      "note": "indice del risultato del source matching"
+    },
+    {
+      "name": "SRCEXTPENDEN0",
+      "addr": "0x6164",
+      "width": 8,
+      "note": "pending automatico per indirizzi estesi, byte 0"
+    },
+    {
+      "name": "SRCEXTPENDEN1",
+      "addr": "0x6165",
+      "width": 8,
+      "note": "pending automatico per indirizzi estesi, byte 1"
+    },
+    {
+      "name": "SRCEXTPENDEN2",
+      "addr": "0x6166",
+      "width": 8,
+      "note": "pending automatico per indirizzi estesi, byte 2"
+    },
+    {
+      "name": "SRCSHORTPENDEN0",
+      "addr": "0x6167",
+      "width": 8,
+      "note": "pending automatico per indirizzi brevi, byte 0"
+    },
+    {
+      "name": "SRCSHORTPENDEN1",
+      "addr": "0x6168",
+      "width": 8,
+      "note": "pending automatico per indirizzi brevi, byte 1"
+    },
+    {
+      "name": "SRCSHORTPENDEN2",
+      "addr": "0x6169",
+      "width": 8,
+      "note": "pending automatico per indirizzi brevi, byte 2"
+    },
+    {
+      "name": "EXT_ADDR0",
+      "addr": "0x616A",
+      "width": 8,
+      "note": "indirizzo IEEE esteso locale, byte 0"
+    },
+    {
+      "name": "EXT_ADDR1",
+      "addr": "0x616B",
+      "width": 8,
+      "note": "indirizzo IEEE esteso locale, byte 1"
+    },
+    {
+      "name": "EXT_ADDR2",
+      "addr": "0x616C",
+      "width": 8,
+      "note": "indirizzo IEEE esteso locale, byte 2"
+    },
+    {
+      "name": "EXT_ADDR3",
+      "addr": "0x616D",
+      "width": 8,
+      "note": "indirizzo IEEE esteso locale, byte 3"
+    },
+    {
+      "name": "EXT_ADDR4",
+      "addr": "0x616E",
+      "width": 8,
+      "note": "indirizzo IEEE esteso locale, byte 4"
+    },
+    {
+      "name": "EXT_ADDR5",
+      "addr": "0x616F",
+      "width": 8,
+      "note": "indirizzo IEEE esteso locale, byte 5"
+    },
+    {
+      "name": "EXT_ADDR6",
+      "addr": "0x6170",
+      "width": 8,
+      "note": "indirizzo IEEE esteso locale, byte 6"
+    },
+    {
+      "name": "EXT_ADDR7",
+      "addr": "0x6171",
+      "width": 8,
+      "note": "indirizzo IEEE esteso locale, byte 7"
+    },
+    {
+      "name": "PAN_ID0",
+      "addr": "0x6172",
+      "width": 8,
+      "note": "PAN ID locale, byte 0"
+    },
+    {
+      "name": "PAN_ID1",
+      "addr": "0x6173",
+      "width": 8,
+      "note": "PAN ID locale, byte 1"
+    },
+    {
+      "name": "SHORT_ADDR0",
+      "addr": "0x6174",
+      "width": 8,
+      "note": "indirizzo breve locale, byte 0"
+    },
+    {
+      "name": "SHORT_ADDR1",
+      "addr": "0x6175",
+      "width": 8,
+      "note": "indirizzo breve locale, byte 1"
+    },
+    {
+      "name": "FRMFILT0",
+      "addr": "0x6180",
+      "width": 8,
+      "note": "filtraggio dei frame 0"
+    },
+    {
+      "name": "FRMFILT1",
+      "addr": "0x6181",
+      "width": 8,
+      "note": "filtraggio dei frame 1"
+    },
+    {
+      "name": "SRCMATCH",
+      "addr": "0x6182",
+      "width": 8,
+      "note": "controllo del source address matching"
+    },
+    {
+      "name": "SRCSHORTEN0",
+      "addr": "0x6183",
+      "width": 8,
+      "note": "abilitazione delle voci con indirizzo breve, byte 0"
+    },
+    {
+      "name": "SRCSHORTEN1",
+      "addr": "0x6184",
+      "width": 8,
+      "note": "abilitazione delle voci con indirizzo breve, byte 1"
+    },
+    {
+      "name": "SRCSHORTEN2",
+      "addr": "0x6185",
+      "width": 8,
+      "note": "abilitazione delle voci con indirizzo breve, byte 2"
+    },
+    {
+      "name": "SRCEXTEN0",
+      "addr": "0x6186",
+      "width": 8,
+      "note": "abilitazione delle voci con indirizzo esteso, byte 0"
+    },
+    {
+      "name": "SRCEXTEN1",
+      "addr": "0x6187",
+      "width": 8,
+      "note": "abilitazione delle voci con indirizzo esteso, byte 1"
+    },
+    {
+      "name": "SRCEXTEN2",
+      "addr": "0x6188",
+      "width": 8,
+      "note": "abilitazione delle voci con indirizzo esteso, byte 2"
+    },
+    {
+      "name": "FRMCTRL0",
+      "addr": "0x6189",
+      "width": 8,
+      "note": "controllo del frame 0"
+    },
+    {
+      "name": "FRMCTRL1",
+      "addr": "0x618A",
+      "width": 8,
+      "note": "controllo del frame 1"
+    },
+    {
+      "name": "RXENABLE",
+      "addr": "0x618B",
+      "width": 8,
+      "note": "abilitazione del ricevitore"
+    },
+    {
+      "name": "RXMASKSET",
+      "addr": "0x618C",
+      "width": 8,
+      "note": "imposta la maschera di ricezione"
+    },
+    {
+      "name": "RXMASKCLR",
+      "addr": "0x618D",
+      "width": 8,
+      "note": "azzera la maschera di ricezione"
+    },
+    {
+      "name": "FREQTUNE",
+      "addr": "0x618E",
+      "width": 8,
+      "note": "regolazione fine della frequenza"
+    },
+    {
+      "name": "FREQCTRL",
+      "addr": "0x618F",
+      "width": 8,
+      "note": "controllo della frequenza"
+    },
+    {
+      "name": "TXPOWER",
+      "addr": "0x6190",
+      "width": 8,
+      "note": "potenza di trasmissione"
+    },
+    {
+      "name": "TXCTRL",
+      "addr": "0x6191",
+      "width": 8,
+      "note": "controllo del trasmettitore"
+    },
+    {
+      "name": "FSMSTAT0",
+      "addr": "0x6192",
+      "width": 8,
+      "note": "stato della macchina a stati 0"
+    },
+    {
+      "name": "FSMSTAT1",
+      "addr": "0x6193",
+      "width": 8,
+      "note": "stato della macchina a stati 1"
+    },
+    {
+      "name": "FIFOPCTRL",
+      "addr": "0x6194",
+      "width": 8,
+      "note": "controllo della soglia FIFOP"
+    },
+    {
+      "name": "FSMCTRL",
+      "addr": "0x6195",
+      "width": 8,
+      "note": "controllo della macchina a stati"
+    },
+    {
+      "name": "CCACTRL0",
+      "addr": "0x6196",
+      "width": 8,
+      "note": "controllo del clear channel assessment 0"
+    },
+    {
+      "name": "CCACTRL1",
+      "addr": "0x6197",
+      "width": 8,
+      "note": "controllo del clear channel assessment 1"
+    },
+    {
+      "name": "RSSI",
+      "addr": "0x6198",
+      "width": 8,
+      "note": "valore di potenza del segnale ricevuto"
+    },
+    {
+      "name": "RSSISTAT",
+      "addr": "0x6199",
+      "width": 8,
+      "note": "stato della misura RSSI"
+    },
+    {
+      "name": "RXFIRST",
+      "addr": "0x619A",
+      "width": 8,
+      "note": "primo byte valido della FIFO di ricezione"
+    },
+    {
+      "name": "RXFIFOCNT",
+      "addr": "0x619B",
+      "width": 8,
+      "note": "byte presenti nella FIFO di ricezione"
+    },
+    {
+      "name": "TXFIFOCNT",
+      "addr": "0x619C",
+      "width": 8,
+      "note": "byte presenti nella FIFO di trasmissione"
+    },
+    {
+      "name": "RXFIRST_PTR",
+      "addr": "0x619D",
+      "width": 8,
+      "note": "puntatore al primo byte di ricezione"
+    },
+    {
+      "name": "RXLAST_PTR",
+      "addr": "0x619E",
+      "width": 8,
+      "note": "puntatore all'ultimo byte di ricezione"
+    },
+    {
+      "name": "RXP1_PTR",
+      "addr": "0x619F",
+      "width": 8,
+      "note": "puntatore al byte di ricezione P1"
+    },
+    {
+      "name": "TXFIRST_PTR",
+      "addr": "0x61A1",
+      "width": 8,
+      "note": "puntatore al primo byte di trasmissione"
+    },
+    {
+      "name": "TXLAST_PTR",
+      "addr": "0x61A2",
+      "width": 8,
+      "note": "puntatore all'ultimo byte di trasmissione"
+    },
+    {
+      "name": "RFIRQM0",
+      "addr": "0x61A3",
+      "width": 8,
+      "note": "maschera degli interrupt radio 0"
+    },
+    {
+      "name": "RFIRQM1",
+      "addr": "0x61A4",
+      "width": 8,
+      "note": "maschera degli interrupt radio 1"
+    },
+    {
+      "name": "RFERRM",
+      "addr": "0x61A5",
+      "width": 8,
+      "note": "maschera degli errori radio"
+    },
+    {
+      "name": "OPAMPMC",
+      "addr": "0x61A6",
+      "width": 8,
+      "note": "modalita' dell'amplificatore operazionale"
+    },
+    {
+      "name": "RFRND",
+      "addr": "0x61A7",
+      "width": 8,
+      "note": "numero casuale generato dalla radio"
+    },
+    {
+      "name": "MDMCTRL0",
+      "addr": "0x61A8",
+      "width": 8,
+      "note": "controllo del modem 0"
+    },
+    {
+      "name": "MDMCTRL1",
+      "addr": "0x61A9",
+      "width": 8,
+      "note": "controllo del modem 1"
+    },
+    {
+      "name": "FREQEST",
+      "addr": "0x61AA",
+      "width": 8,
+      "note": "stima della frequenza"
+    },
+    {
+      "name": "RXCTRL",
+      "addr": "0x61AB",
+      "width": 8,
+      "note": "controllo del ricevitore"
+    },
+    {
+      "name": "FSCTRL",
+      "addr": "0x61AC",
+      "width": 8,
+      "note": "controllo del sintetizzatore"
+    },
+    {
+      "name": "FSCAL0",
+      "addr": "0x61AD",
+      "width": 8,
+      "note": "calibrazione del sintetizzatore 0 (indirizzo non documentato nel datasheet)"
+    },
+    {
+      "name": "FSCAL1",
+      "addr": "0x61AE",
+      "width": 8,
+      "note": "calibrazione del sintetizzatore 1"
+    },
+    {
+      "name": "FSCAL2",
+      "addr": "0x61AF",
+      "width": 8,
+      "note": "calibrazione del sintetizzatore 2"
+    },
+    {
+      "name": "FSCAL3",
+      "addr": "0x61B0",
+      "width": 8,
+      "note": "calibrazione del sintetizzatore 3"
+    },
+    {
+      "name": "AGCCTRL0",
+      "addr": "0x61B1",
+      "width": 8,
+      "note": "controllo del guadagno automatico 0"
+    },
+    {
+      "name": "AGCCTRL1",
+      "addr": "0x61B2",
+      "width": 8,
+      "note": "controllo del guadagno automatico 1"
+    },
+    {
+      "name": "AGCCTRL2",
+      "addr": "0x61B3",
+      "width": 8,
+      "note": "controllo del guadagno automatico 2"
+    },
+    {
+      "name": "AGCCTRL3",
+      "addr": "0x61B4",
+      "width": 8,
+      "note": "controllo del guadagno automatico 3"
+    },
+    {
+      "name": "ADCTEST0",
+      "addr": "0x61B5",
+      "width": 8,
+      "note": "test del convertitore ADC 0"
+    },
+    {
+      "name": "ADCTEST1",
+      "addr": "0x61B6",
+      "width": 8,
+      "note": "test del convertitore ADC 1"
+    },
+    {
+      "name": "ADCTEST2",
+      "addr": "0x61B7",
+      "width": 8,
+      "note": "test del convertitore ADC 2"
+    },
+    {
+      "name": "MDMTEST0",
+      "addr": "0x61B8",
+      "width": 8,
+      "note": "test del modem 0"
+    },
+    {
+      "name": "MDMTEST1",
+      "addr": "0x61B9",
+      "width": 8,
+      "note": "test del modem 1"
+    },
+    {
+      "name": "DACTEST0",
+      "addr": "0x61BA",
+      "width": 8,
+      "note": "test del convertitore DAC 0"
+    },
+    {
+      "name": "DACTEST1",
+      "addr": "0x61BB",
+      "width": 8,
+      "note": "test del convertitore DAC 1"
+    },
+    {
+      "name": "DACTEST2",
+      "addr": "0x61BC",
+      "width": 8,
+      "note": "test del convertitore DAC 2"
+    },
+    {
+      "name": "ATEST",
+      "addr": "0x61BD",
+      "width": 8,
+      "note": "test analogico"
+    },
+    {
+      "name": "PTEST0",
+      "addr": "0x61BE",
+      "width": 8,
+      "note": "test di potenza 0"
+    },
+    {
+      "name": "PTEST1",
+      "addr": "0x61BF",
+      "width": 8,
+      "note": "test di potenza 1"
+    },
+    {
+      "name": "CSPPROG0",
+      "addr": "0x61C0",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 0"
+    },
+    {
+      "name": "CSPPROG1",
+      "addr": "0x61C1",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 1"
+    },
+    {
+      "name": "CSPPROG2",
+      "addr": "0x61C2",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 2"
+    },
+    {
+      "name": "CSPPROG3",
+      "addr": "0x61C3",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 3"
+    },
+    {
+      "name": "CSPPROG4",
+      "addr": "0x61C4",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 4"
+    },
+    {
+      "name": "CSPPROG5",
+      "addr": "0x61C5",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 5"
+    },
+    {
+      "name": "CSPPROG6",
+      "addr": "0x61C6",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 6"
+    },
+    {
+      "name": "CSPPROG7",
+      "addr": "0x61C7",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 7"
+    },
+    {
+      "name": "CSPPROG8",
+      "addr": "0x61C8",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 8"
+    },
+    {
+      "name": "CSPPROG9",
+      "addr": "0x61C9",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 9"
+    },
+    {
+      "name": "CSPPROG10",
+      "addr": "0x61CA",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 10"
+    },
+    {
+      "name": "CSPPROG11",
+      "addr": "0x61CB",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 11"
+    },
+    {
+      "name": "CSPPROG12",
+      "addr": "0x61CC",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 12"
+    },
+    {
+      "name": "CSPPROG13",
+      "addr": "0x61CD",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 13"
+    },
+    {
+      "name": "CSPPROG14",
+      "addr": "0x61CE",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 14"
+    },
+    {
+      "name": "CSPPROG15",
+      "addr": "0x61CF",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 15"
+    },
+    {
+      "name": "CSPPROG16",
+      "addr": "0x61D0",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 16"
+    },
+    {
+      "name": "CSPPROG17",
+      "addr": "0x61D1",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 17"
+    },
+    {
+      "name": "CSPPROG18",
+      "addr": "0x61D2",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 18"
+    },
+    {
+      "name": "CSPPROG19",
+      "addr": "0x61D3",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 19"
+    },
+    {
+      "name": "CSPPROG20",
+      "addr": "0x61D4",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 20"
+    },
+    {
+      "name": "CSPPROG21",
+      "addr": "0x61D5",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 21"
+    },
+    {
+      "name": "CSPPROG22",
+      "addr": "0x61D6",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 22"
+    },
+    {
+      "name": "CSPPROG23",
+      "addr": "0x61D7",
+      "width": 8,
+      "note": "memoria programma del CSP, byte 23"
+    },
+    {
+      "name": "CSPCTRL",
+      "addr": "0x61E0",
+      "width": 8,
+      "note": "controllo del processore CSP"
+    },
+    {
+      "name": "CSPSTAT",
+      "addr": "0x61E1",
+      "width": 8,
+      "note": "stato del processore CSP"
+    },
+    {
+      "name": "CSPX",
+      "addr": "0x61E2",
+      "width": 8,
+      "note": "registro X del processore CSP"
+    },
+    {
+      "name": "CSPY",
+      "addr": "0x61E3",
+      "width": 8,
+      "note": "registro Y del processore CSP"
+    },
+    {
+      "name": "CSPZ",
+      "addr": "0x61E4",
+      "width": 8,
+      "note": "registro Z del processore CSP"
+    },
+    {
+      "name": "CSPT",
+      "addr": "0x61E5",
+      "width": 8,
+      "note": "registro T del processore CSP"
+    },
+    {
+      "name": "RFC_OBS_CTRL0",
+      "addr": "0x61EB",
+      "width": 8,
+      "note": "controllo dell'osservazione radio 0"
+    },
+    {
+      "name": "RFC_OBS_CTRL1",
+      "addr": "0x61EC",
+      "width": 8,
+      "note": "controllo dell'osservazione radio 1"
+    },
+    {
+      "name": "RFC_OBS_CTRL2",
+      "addr": "0x61ED",
+      "width": 8,
+      "note": "controllo dell'osservazione radio 2"
+    },
+    {
+      "name": "TXFILTCFG",
+      "addr": "0x61FA",
+      "width": 8,
+      "note": "configurazione del filtro di trasmissione"
+    },
+    {
+      "name": "OBSSEL0",
+      "addr": "0x6243",
+      "width": 8,
+      "note": "selezione dell'uscita di osservazione 0"
+    },
+    {
+      "name": "OBSSEL1",
+      "addr": "0x6244",
+      "width": 8,
+      "note": "selezione dell'uscita di osservazione 1"
+    },
+    {
+      "name": "OBSSEL2",
+      "addr": "0x6245",
+      "width": 8,
+      "note": "selezione dell'uscita di osservazione 2"
+    },
+    {
+      "name": "OBSSEL3",
+      "addr": "0x6246",
+      "width": 8,
+      "note": "selezione dell'uscita di osservazione 3"
+    },
+    {
+      "name": "OBSSEL4",
+      "addr": "0x6247",
+      "width": 8,
+      "note": "selezione dell'uscita di osservazione 4"
+    },
+    {
+      "name": "OBSSEL5",
+      "addr": "0x6248",
+      "width": 8,
+      "note": "selezione dell'uscita di osservazione 5"
+    },
+    {
+      "name": "CHVER",
+      "addr": "0x6249",
+      "width": 8,
+      "note": "versione del chip"
+    },
+    {
+      "name": "CHIPID",
+      "addr": "0x624A",
+      "width": 8,
+      "note": "identificativo del chip"
+    },
+    {
+      "name": "TR0",
+      "addr": "0x624B",
+      "width": 8,
+      "note": "registro di test 0"
+    },
+    {
+      "name": "DBGDATA",
+      "addr": "0x6260",
+      "width": 8,
+      "note": "dato dell'interfaccia di debug"
+    },
+    {
+      "name": "FCTL",
+      "addr": "0x6270",
+      "width": 8,
+      "note": "controllo della flash"
+    },
+    {
+      "name": "FADDRL",
+      "addr": "0x6271",
+      "width": 8,
+      "note": "indirizzo di flash, byte basso"
+    },
+    {
+      "name": "FADDRH",
+      "addr": "0x6272",
+      "width": 8,
+      "note": "indirizzo di flash, byte alto"
+    },
+    {
+      "name": "FWDATA",
+      "addr": "0x6273",
+      "width": 8,
+      "note": "dato di scrittura della flash"
+    },
+    {
+      "name": "CHIPINFO0",
+      "addr": "0x6276",
+      "width": 8,
+      "note": "informazioni sul chip, byte 0"
+    },
+    {
+      "name": "CHIPINFO1",
+      "addr": "0x6277",
+      "width": 8,
+      "note": "informazioni sul chip, byte 1"
+    },
+    {
+      "name": "IRCTL",
+      "addr": "0x6281",
+      "width": 8,
+      "note": "controllo della generazione di segnali IR"
+    },
+    {
+      "name": "CLD",
+      "addr": "0x6290",
+      "width": 8,
+      "note": "rilevatore di perdita del clock"
+    },
+    {
+      "name": "T1CCTL0",
+      "addr": "0x62A0",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CCTL0"
+    },
+    {
+      "name": "XX_T1CCTL0",
+      "addr": "0x62A0",
+      "width": 8,
+      "note": "alias di T1CCTL0, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CCTL1",
+      "addr": "0x62A1",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CCTL1"
+    },
+    {
+      "name": "XX_T1CCTL1",
+      "addr": "0x62A1",
+      "width": 8,
+      "note": "alias di T1CCTL1, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CCTL2",
+      "addr": "0x62A2",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CCTL2"
+    },
+    {
+      "name": "XX_T1CCTL2",
+      "addr": "0x62A2",
+      "width": 8,
+      "note": "alias di T1CCTL2, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CCTL3",
+      "addr": "0x62A3",
+      "width": 8,
+      "note": "controllo capture/compare canale 3 del timer 1 (solo XREG)"
+    },
+    {
+      "name": "XX_T1CCTL3",
+      "addr": "0x62A3",
+      "width": 8,
+      "note": "alias di T1CCTL3, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CCTL4",
+      "addr": "0x62A4",
+      "width": 8,
+      "note": "controllo capture/compare canale 4 del timer 1 (solo XREG)"
+    },
+    {
+      "name": "XX_T1CCTL4",
+      "addr": "0x62A4",
+      "width": 8,
+      "note": "alias di T1CCTL4, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC0L",
+      "addr": "0x62A6",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CC0L"
+    },
+    {
+      "name": "XX_T1CC0L",
+      "addr": "0x62A6",
+      "width": 8,
+      "note": "alias di T1CC0L, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC0H",
+      "addr": "0x62A7",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CC0H"
+    },
+    {
+      "name": "XX_T1CC0H",
+      "addr": "0x62A7",
+      "width": 8,
+      "note": "alias di T1CC0H, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC1L",
+      "addr": "0x62A8",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CC1L"
+    },
+    {
+      "name": "XX_T1CC1L",
+      "addr": "0x62A8",
+      "width": 8,
+      "note": "alias di T1CC1L, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC1H",
+      "addr": "0x62A9",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CC1H"
+    },
+    {
+      "name": "XX_T1CC1H",
+      "addr": "0x62A9",
+      "width": 8,
+      "note": "alias di T1CC1H, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC2L",
+      "addr": "0x62AA",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CC2L"
+    },
+    {
+      "name": "XX_T1CC2L",
+      "addr": "0x62AA",
+      "width": 8,
+      "note": "alias di T1CC2L, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC2H",
+      "addr": "0x62AB",
+      "width": 8,
+      "note": "mappatura XREG aggiuntiva dell'SFR T1CC2H"
+    },
+    {
+      "name": "XX_T1CC2H",
+      "addr": "0x62AB",
+      "width": 8,
+      "note": "alias di T1CC2H, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC3L",
+      "addr": "0x62AC",
+      "width": 8,
+      "note": "valore capture/compare canale 3 del timer 1, byte basso (solo XREG)"
+    },
+    {
+      "name": "XX_T1CC3L",
+      "addr": "0x62AC",
+      "width": 8,
+      "note": "alias di T1CC3L, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC3H",
+      "addr": "0x62AD",
+      "width": 8,
+      "note": "valore capture/compare canale 3 del timer 1, byte alto (solo XREG)"
+    },
+    {
+      "name": "XX_T1CC3H",
+      "addr": "0x62AD",
+      "width": 8,
+      "note": "alias di T1CC3H, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC4L",
+      "addr": "0x62AE",
+      "width": 8,
+      "note": "valore capture/compare canale 4 del timer 1, byte basso (solo XREG)"
+    },
+    {
+      "name": "XX_T1CC4L",
+      "addr": "0x62AE",
+      "width": 8,
+      "note": "alias di T1CC4L, stesso indirizzo XREG"
+    },
+    {
+      "name": "T1CC4H",
+      "addr": "0x62AF",
+      "width": 8,
+      "note": "valore capture/compare canale 4 del timer 1, byte alto (solo XREG)"
+    },
+    {
+      "name": "XX_T1CC4H",
+      "addr": "0x62AF",
+      "width": 8,
+      "note": "alias di T1CC4H, stesso indirizzo XREG"
+    },
+    {
+      "name": "STCC",
+      "addr": "0x62B0",
+      "width": 8,
+      "note": "controllo della cattura dello sleep timer"
+    },
+    {
+      "name": "STCS",
+      "addr": "0x62B1",
+      "width": 8,
+      "note": "stato della cattura dello sleep timer"
+    },
+    {
+      "name": "STCV0",
+      "addr": "0x62B2",
+      "width": 8,
+      "note": "valore catturato dallo sleep timer, byte 0"
+    },
+    {
+      "name": "STCV1",
+      "addr": "0x62B3",
+      "width": 8,
+      "note": "valore catturato dallo sleep timer, byte 1"
+    },
+    {
+      "name": "STCV2",
+      "addr": "0x62B4",
+      "width": 8,
+      "note": "valore catturato dallo sleep timer, byte 2"
+    },
+    {
+      "name": "OPAMPC",
+      "addr": "0x62C0",
+      "width": 8,
+      "note": "controllo dell'amplificatore operazionale"
+    },
+    {
+      "name": "OPAMPS",
+      "addr": "0x62C1",
+      "width": 8,
+      "note": "stato dell'amplificatore operazionale"
+    },
+    {
+      "name": "CMPCTL",
+      "addr": "0x62D0",
+      "width": 8,
+      "note": "controllo del comparatore analogico"
+    },
+    {
+      "name": "X_P0",
+      "addr": "0x7080",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P0 (sola lettura)"
+    },
+    {
+      "name": "X_U0CSR",
+      "addr": "0x7086",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U0CSR"
+    },
+    {
+      "name": "X_P0IFG",
+      "addr": "0x7089",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P0IFG"
+    },
+    {
+      "name": "X_P1IFG",
+      "addr": "0x708A",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P1IFG"
+    },
+    {
+      "name": "X_P2IFG",
+      "addr": "0x708B",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P2IFG"
+    },
+    {
+      "name": "X_PICTL",
+      "addr": "0x708C",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR PICTL"
+    },
+    {
+      "name": "X_P1IEN",
+      "addr": "0x708D",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P1IEN"
+    },
+    {
+      "name": "X_P0INP",
+      "addr": "0x708F",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P0INP"
+    },
+    {
+      "name": "X_P1",
+      "addr": "0x7090",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P1 (sola lettura)"
+    },
+    {
+      "name": "X_RFIRQF1",
+      "addr": "0x7091",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR RFIRQF1"
+    },
+    {
+      "name": "X_MPAGE",
+      "addr": "0x7093",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR MPAGE"
+    },
+    {
+      "name": "X_T2CTRL",
+      "addr": "0x7094",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2CTRL"
+    },
+    {
+      "name": "X_ST0",
+      "addr": "0x7095",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ST0"
+    },
+    {
+      "name": "X_ST1",
+      "addr": "0x7096",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ST1"
+    },
+    {
+      "name": "X_ST2",
+      "addr": "0x7097",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ST2"
+    },
+    {
+      "name": "X_T2CSPCFG",
+      "addr": "0x709C",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2CSPCFG"
+    },
+    {
+      "name": "X_T2EVTCFG",
+      "addr": "0x709C",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2EVTCFG"
+    },
+    {
+      "name": "X_SLEEPSTA",
+      "addr": "0x709D",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR SLEEPSTA"
+    },
+    {
+      "name": "X_CLKCONSTA",
+      "addr": "0x709E",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR CLKCONSTA"
+    },
+    {
+      "name": "X_FMAP",
+      "addr": "0x709F",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR FMAP"
+    },
+    {
+      "name": "X_P2",
+      "addr": "0x70A0",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P2 (sola lettura)"
+    },
+    {
+      "name": "X_T2IRQF",
+      "addr": "0x70A1",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2IRQF"
+    },
+    {
+      "name": "X_T2M0",
+      "addr": "0x70A2",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2M0"
+    },
+    {
+      "name": "X_T2M1",
+      "addr": "0x70A3",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2M1"
+    },
+    {
+      "name": "X_T2MOVF0",
+      "addr": "0x70A4",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2MOVF0"
+    },
+    {
+      "name": "X_T2MOVF1",
+      "addr": "0x70A5",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2MOVF1"
+    },
+    {
+      "name": "X_T2MOVF2",
+      "addr": "0x70A6",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2MOVF2"
+    },
+    {
+      "name": "X_T2IRQM",
+      "addr": "0x70A7",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2IRQM"
+    },
+    {
+      "name": "X_P0IEN",
+      "addr": "0x70AB",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P0IEN"
+    },
+    {
+      "name": "X_P2IEN",
+      "addr": "0x70AC",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P2IEN"
+    },
+    {
+      "name": "X_STLOAD",
+      "addr": "0x70AD",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR STLOAD"
+    },
+    {
+      "name": "X_PMUX",
+      "addr": "0x70AE",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR PMUX"
+    },
+    {
+      "name": "X_T1STAT",
+      "addr": "0x70AF",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1STAT"
+    },
+    {
+      "name": "X_ENCDI",
+      "addr": "0x70B1",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ENCDI"
+    },
+    {
+      "name": "X_ENCDO",
+      "addr": "0x70B2",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ENCDO"
+    },
+    {
+      "name": "X_ENCCS",
+      "addr": "0x70B3",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ENCCS"
+    },
+    {
+      "name": "X_ADCCON1",
+      "addr": "0x70B4",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ADCCON1"
+    },
+    {
+      "name": "X_ADCCON2",
+      "addr": "0x70B5",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ADCCON2"
+    },
+    {
+      "name": "X_ADCCON3",
+      "addr": "0x70B6",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ADCCON3"
+    },
+    {
+      "name": "X_ADCL",
+      "addr": "0x70BA",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ADCL"
+    },
+    {
+      "name": "X_ADCH",
+      "addr": "0x70BB",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ADCH"
+    },
+    {
+      "name": "X_RNDL",
+      "addr": "0x70BC",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR RNDL"
+    },
+    {
+      "name": "X_RNDH",
+      "addr": "0x70BD",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR RNDH"
+    },
+    {
+      "name": "X_SLEEPCMD",
+      "addr": "0x70BE",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR SLEEPCMD"
+    },
+    {
+      "name": "X_RFERRF",
+      "addr": "0x70BF",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR RFERRF"
+    },
+    {
+      "name": "X_U0DBUF",
+      "addr": "0x70C1",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U0DBUF"
+    },
+    {
+      "name": "X_U0BAUD",
+      "addr": "0x70C2",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U0BAUD"
+    },
+    {
+      "name": "X_T2MSEL",
+      "addr": "0x70C3",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T2MSEL"
+    },
+    {
+      "name": "X_U0UCR",
+      "addr": "0x70C4",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U0UCR"
+    },
+    {
+      "name": "X_U0GCR",
+      "addr": "0x70C5",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U0GCR"
+    },
+    {
+      "name": "X_CLKCONCMD",
+      "addr": "0x70C6",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR CLKCONCMD"
+    },
+    {
+      "name": "X_MEMCTR",
+      "addr": "0x70C7",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR MEMCTR"
+    },
+    {
+      "name": "X_WDCTL",
+      "addr": "0x70C9",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR WDCTL"
+    },
+    {
+      "name": "X_T3CNT",
+      "addr": "0x70CA",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T3CNT"
+    },
+    {
+      "name": "X_T3CTL",
+      "addr": "0x70CB",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T3CTL"
+    },
+    {
+      "name": "X_T3CCTL0",
+      "addr": "0x70CC",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T3CCTL0"
+    },
+    {
+      "name": "X_T3CC0",
+      "addr": "0x70CD",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T3CC0"
+    },
+    {
+      "name": "X_T3CCTL1",
+      "addr": "0x70CE",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T3CCTL1"
+    },
+    {
+      "name": "X_T3CC1",
+      "addr": "0x70CF",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T3CC1"
+    },
+    {
+      "name": "X_DMAIRQ",
+      "addr": "0x70D1",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR DMAIRQ"
+    },
+    {
+      "name": "X_DMA1CFGL",
+      "addr": "0x70D2",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR DMA1CFGL"
+    },
+    {
+      "name": "X_DMA1CFGH",
+      "addr": "0x70D3",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR DMA1CFGH"
+    },
+    {
+      "name": "X_DMA0CFGL",
+      "addr": "0x70D4",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR DMA0CFGL"
+    },
+    {
+      "name": "X_DMA0CFGH",
+      "addr": "0x70D5",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR DMA0CFGH"
+    },
+    {
+      "name": "X_DMAARM",
+      "addr": "0x70D6",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR DMAARM"
+    },
+    {
+      "name": "X_DMAREQ",
+      "addr": "0x70D7",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR DMAREQ"
+    },
+    {
+      "name": "X_TIMIF",
+      "addr": "0x70D8",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR TIMIF"
+    },
+    {
+      "name": "X_RFD",
+      "addr": "0x70D9",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR RFD"
+    },
+    {
+      "name": "X_T1CC0L",
+      "addr": "0x70DA",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CC0L"
+    },
+    {
+      "name": "X_T1CC0H",
+      "addr": "0x70DB",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CC0H"
+    },
+    {
+      "name": "X_T1CC1L",
+      "addr": "0x70DC",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CC1L"
+    },
+    {
+      "name": "X_T1CC1H",
+      "addr": "0x70DD",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CC1H"
+    },
+    {
+      "name": "X_T1CC2L",
+      "addr": "0x70DE",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CC2L"
+    },
+    {
+      "name": "X_T1CC2H",
+      "addr": "0x70DF",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CC2H"
+    },
+    {
+      "name": "X_RFST",
+      "addr": "0x70E1",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR RFST"
+    },
+    {
+      "name": "X_T1CNTL",
+      "addr": "0x70E2",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CNTL"
+    },
+    {
+      "name": "X_T1CNTH",
+      "addr": "0x70E3",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CNTH"
+    },
+    {
+      "name": "X_T1CTL",
+      "addr": "0x70E4",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CTL"
+    },
+    {
+      "name": "X_T1CCTL0",
+      "addr": "0x70E5",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CCTL0"
+    },
+    {
+      "name": "X_T1CCTL1",
+      "addr": "0x70E6",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CCTL1"
+    },
+    {
+      "name": "X_T1CCTL2",
+      "addr": "0x70E7",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T1CCTL2"
+    },
+    {
+      "name": "X_RFIRQF0",
+      "addr": "0x70E9",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR RFIRQF0"
+    },
+    {
+      "name": "X_T4CNT",
+      "addr": "0x70EA",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T4CNT"
+    },
+    {
+      "name": "X_T4CTL",
+      "addr": "0x70EB",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T4CTL"
+    },
+    {
+      "name": "X_T4CCTL0",
+      "addr": "0x70EC",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T4CCTL0"
+    },
+    {
+      "name": "X_T4CC0",
+      "addr": "0x70ED",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T4CC0"
+    },
+    {
+      "name": "X_T4CCTL1",
+      "addr": "0x70EE",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T4CCTL1"
+    },
+    {
+      "name": "X_T4CC1",
+      "addr": "0x70EF",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR T4CC1"
+    },
+    {
+      "name": "X_PERCFG",
+      "addr": "0x70F1",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR PERCFG"
+    },
+    {
+      "name": "X_ADCCFG",
+      "addr": "0x70F2",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR ADCCFG"
+    },
+    {
+      "name": "X_APCFG",
+      "addr": "0x70F2",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR APCFG"
+    },
+    {
+      "name": "X_P0SEL",
+      "addr": "0x70F3",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P0SEL"
+    },
+    {
+      "name": "X_P1SEL",
+      "addr": "0x70F4",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P1SEL"
+    },
+    {
+      "name": "X_P2SEL",
+      "addr": "0x70F5",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P2SEL"
+    },
+    {
+      "name": "X_P1INP",
+      "addr": "0x70F6",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P1INP"
+    },
+    {
+      "name": "X_P2INP",
+      "addr": "0x70F7",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P2INP"
+    },
+    {
+      "name": "X_U1CSR",
+      "addr": "0x70F8",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U1CSR"
+    },
+    {
+      "name": "X_U1DBUF",
+      "addr": "0x70F9",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U1DBUF"
+    },
+    {
+      "name": "X_U1BAUD",
+      "addr": "0x70FA",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U1BAUD"
+    },
+    {
+      "name": "X_U1UCR",
+      "addr": "0x70FB",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U1UCR"
+    },
+    {
+      "name": "X_U1GCR",
+      "addr": "0x70FC",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR U1GCR"
+    },
+    {
+      "name": "X_P0DIR",
+      "addr": "0x70FD",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P0DIR"
+    },
+    {
+      "name": "X_P1DIR",
+      "addr": "0x70FE",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P1DIR"
+    },
+    {
+      "name": "X_P2DIR",
+      "addr": "0x70FF",
+      "width": 8,
+      "note": "mirror in XDATA dell'SFR P2DIR"
+    }
+  ],
+  "required": [
+    "ADCCFG",
+    "ADCCON1",
+    "ADCCON3",
+    "ADCH",
+    "ADCL",
+    "ADCTEST0",
+    "ADCTEST1",
+    "ADCTEST2",
+    "AGCCTRL1",
+    "B",
+    "CCACTRL0",
+    "CHVER",
+    "CLKCONCMD",
+    "CLKCONSTA",
+    "CSPT",
+    "CSPX",
+    "CSPZ",
+    "DMA0CFGH",
+    "DMA0CFGL",
+    "DMA1CFGH",
+    "DMA1CFGL",
+    "DMAARM",
+    "DMAIE",
+    "DMAIF",
+    "DMAIRQ",
+    "DMAREQ",
+    "DMA_VECTOR",
+    "DPS",
+    "EA",
+    "ENCCS",
+    "EXT_ADDR0",
+    "FADDRH",
+    "FADDRL",
+    "FCTL",
+    "FIFOPCTRL",
+    "FMAP",
+    "FREQCTRL",
+    "FRMCTRL0",
+    "FRMCTRL1",
+    "FRMFILT0",
+    "FSCAL1",
+    "FSCTRL",
+    "FSMSTAT0",
+    "FSMSTAT1",
+    "FWDATA",
+    "IEN0",
+    "IEN1",
+    "IEN2",
+    "IP0",
+    "IP1",
+    "MDMCTRL0",
+    "MDMCTRL1",
+    "MDMTEST1",
+    "MEMCTR",
+    "OBSSEL0",
+    "OBSSEL1",
+    "OBSSEL3",
+    "OBSSEL4",
+    "P",
+    "P0",
+    "P0DIR",
+    "P0IEN",
+    "P0IF",
+    "P0IFG",
+    "P0INP",
+    "P0INT_VECTOR",
+    "P0SEL",
+    "P0_0",
+    "P0_1",
+    "P0_2",
+    "P0_3",
+    "P0_4",
+    "P0_7",
+    "P1",
+    "P1DIR",
+    "P1SEL",
+    "P1_0",
+    "P1_1",
+    "P1_3",
+    "P1_4",
+    "P2",
+    "P2DIR",
+    "P2IEN",
+    "P2IF",
+    "P2IFG",
+    "P2INT_VECTOR",
+    "P2SEL",
+    "PAN_ID0",
+    "PAN_ID1",
+    "PCON",
+    "PERCFG",
+    "PICTL",
+    "PSW",
+    "P_INFOPAGE",
+    "RFC_OBS_CTRL0",
+    "RFC_OBS_CTRL1",
+    "RFC_OBS_CTRL2",
+    "RFD",
+    "RFERRF",
+    "RFERRIE",
+    "RFERRM",
+    "RFERR_VECTOR",
+    "RFIRQF0",
+    "RFIRQF1",
+    "RFIRQM0",
+    "RFIRQM1",
+    "RFRND",
+    "RFST",
+    "RF_VECTOR",
+    "RNDH",
+    "RNDL",
+    "RSSI",
+    "RSSISTAT",
+    "RXCTRL",
+    "S1CON",
+    "SHORT_ADDR0",
+    "SHORT_ADDR1",
+    "SLEEPCMD",
+    "SLEEPSTA",
+    "SP",
+    "SRCEXTEN0",
+    "SRCEXTPENDEN0",
+    "SRCEXTPENDEN1",
+    "SRCEXTPENDEN2",
+    "SRCMATCH",
+    "SRCRESINDEX",
+    "SRCSHORTEN0",
+    "SRCSHORTPENDEN0",
+    "SRCSHORTPENDEN1",
+    "SRCSHORTPENDEN2",
+    "SRC_ADDR_TABLE",
+    "ST0",
+    "ST1",
+    "ST2",
+    "STIF",
+    "STLOAD",
+    "ST_VECTOR",
+    "T2CSPCFG",
+    "T2CTRL",
+    "T2IE",
+    "T2IRQF",
+    "T2IRQM",
+    "T2M0",
+    "T2M1",
+    "T2MOVF0",
+    "T2MOVF1",
+    "T2MOVF2",
+    "T2MSEL",
+    "T2_VECTOR",
+    "TXCTRL",
+    "TXFILTCFG",
+    "TXPOWER",
+    "U0BAUD",
+    "U0CSR",
+    "U0DBUF",
+    "U0GCR",
+    "U0UCR",
+    "U1BAUD",
+    "U1CSR",
+    "U1DBUF",
+    "U1GCR",
+    "U1UCR",
+    "URX0IE",
+    "URX0IF",
+    "URX0_VECTOR",
+    "URX1IE",
+    "URX1IF",
+    "URX1_VECTOR",
+    "UTX0IF",
+    "UTX0_VECTOR",
+    "UTX1IF",
+    "UTX1_VECTOR",
+    "WDCTL"
+  ],
+  "required_but_not_defined_by_iocc2530": [
+    "IVCTRL"
+  ],
+  "pxreg": [
+    {
+      "name": "RFCORE_RAM",
+      "addr": "0x6000",
+      "note": "RAM del core radio, 384 byte (0x6000-0x617F)"
+    },
+    {
+      "name": "RXFIFO",
+      "addr": "0x6000",
+      "note": "FIFO di ricezione, 128 byte (0x6000-0x607F)"
+    },
+    {
+      "name": "TXFIFO",
+      "addr": "0x6080",
+      "note": "FIFO di trasmissione, 128 byte (0x6080-0x60FF)"
+    },
+    {
+      "name": "FRMF_SRCM_RAM",
+      "addr": "0x6100",
+      "note": "RAM di filtraggio frame e source matching, 128 byte"
+    },
+    {
+      "name": "SRC_ADDR_TABLE",
+      "addr": "0x6100",
+      "note": "tabella degli indirizzi sorgente, 96 byte (24 voci brevi x 4)"
+    },
+    {
+      "name": "P_T1CCTL",
+      "addr": "0x62A0",
+      "note": "array dei cinque registri T1CCTL (0x62A0-0x62A4)"
+    },
+    {
+      "name": "P_T1CC",
+      "addr": "0x62A6",
+      "note": "array dei cinque valori T1CC a 16 bit (0x62A6-0x62AF)"
+    },
+    {
+      "name": "P_INFOPAGE",
+      "addr": "0x7800",
+      "note": "pagina di informazioni della flash (0x7800-0x7FFF)"
+    },
+    {
+      "name": "P_XBANK",
+      "addr": "0x8000",
+      "note": "finestra del banco di flash selezionabile (0x8000-0xFFFF)"
+    }
+  ],
+  "sizes": [
+    {
+      "name": "FRMF_SRCM_RAM_SZ",
+      "value": 128
+    },
+    {
+      "name": "RFCORE_RAM_SZ",
+      "value": 384
+    },
+    {
+      "name": "RXFIFO_SZ",
+      "value": 128
+    },
+    {
+      "name": "SRC_ADDR_TABLE_SZ",
+      "value": 96
+    },
+    {
+      "name": "TXFIFO_SZ",
+      "value": 128
+    }
+  ],
+  "vectors": [
+    {
+      "name": "RFERR_VECTOR",
+      "num": 0,
+      "addr": "0x03"
+    },
+    {
+      "name": "ADC_VECTOR",
+      "num": 1,
+      "addr": "0x0B"
+    },
+    {
+      "name": "URX0_VECTOR",
+      "num": 2,
+      "addr": "0x13"
+    },
+    {
+      "name": "URX1_VECTOR",
+      "num": 3,
+      "addr": "0x1B"
+    },
+    {
+      "name": "ENC_VECTOR",
+      "num": 4,
+      "addr": "0x23"
+    },
+    {
+      "name": "ST_VECTOR",
+      "num": 5,
+      "addr": "0x2B"
+    },
+    {
+      "name": "P2INT_VECTOR",
+      "num": 6,
+      "addr": "0x33"
+    },
+    {
+      "name": "UTX0_VECTOR",
+      "num": 7,
+      "addr": "0x3B"
+    },
+    {
+      "name": "DMA_VECTOR",
+      "num": 8,
+      "addr": "0x43"
+    },
+    {
+      "name": "T1_VECTOR",
+      "num": 9,
+      "addr": "0x4B"
+    },
+    {
+      "name": "T2_VECTOR",
+      "num": 10,
+      "addr": "0x53"
+    },
+    {
+      "name": "T3_VECTOR",
+      "num": 11,
+      "addr": "0x5B"
+    },
+    {
+      "name": "T4_VECTOR",
+      "num": 12,
+      "addr": "0x63"
+    },
+    {
+      "name": "P0INT_VECTOR",
+      "num": 13,
+      "addr": "0x6B"
+    },
+    {
+      "name": "UTX1_VECTOR",
+      "num": 14,
+      "addr": "0x73"
+    },
+    {
+      "name": "P1INT_VECTOR",
+      "num": 15,
+      "addr": "0x7B"
+    },
+    {
+      "name": "RF_VECTOR",
+      "num": 16,
+      "addr": "0x83"
+    },
+    {
+      "name": "WDT_VECTOR",
+      "num": 17,
+      "addr": "0x8B"
+    }
+  ],
+  "xdata_not_available": [
+    {
+      "name": "_NA_SP",
+      "addr": "0x7081",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_DPL0",
+      "addr": "0x7082",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_DPH0",
+      "addr": "0x7083",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_DPL1",
+      "addr": "0x7084",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_DPH1",
+      "addr": "0x7085",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_PCON",
+      "addr": "0x7087",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_TCON",
+      "addr": "0x7088",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_SFR8E",
+      "addr": "0x708E",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_DPS",
+      "addr": "0x7092",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_S0CON",
+      "addr": "0x7098",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_SFR99",
+      "addr": "0x7099",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_IEN2",
+      "addr": "0x709A",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_S1CON",
+      "addr": "0x709B",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_IEN0",
+      "addr": "0x70A8",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_IP0",
+      "addr": "0x70A9",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_SFRAA",
+      "addr": "0x70AA",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_SFRB0",
+      "addr": "0x70B0",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_SFRB7",
+      "addr": "0x70B7",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_IEN1",
+      "addr": "0x70B8",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_IP1",
+      "addr": "0x70B9",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_IRCON",
+      "addr": "0x70C0",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_SFRC8",
+      "addr": "0x70C8",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_PSW",
+      "addr": "0x70D0",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_ACC",
+      "addr": "0x70E0",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_IRCON2",
+      "addr": "0x70E8",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    },
+    {
+      "name": "_NA_B",
+      "addr": "0x70F0",
+      "note": "SFR interno alla CPU: non mappato in XDATA"
+    }
+  ]
+}

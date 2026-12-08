@@ -1,0 +1,154 @@
+Usage:        xlink {<options>} <sourcefiles> {<options>}
+Environment:  XLINK_ENVPAR
+Options (in alphabetical order):
+
+--call_graph file
+                 Output the call graph in xml format
+--disable_overlap_check=seg1,seg2,seg3...
+                 Disable overlap errors for the listed segments
+--enable_stack_usage
+                 Enable stack usage analysis
+--image_input=file,symbol,segment,alignment
+                 Put image file in segment at alignment
+                 Define symbol at start
+--log topic,topic,...
+                 Do log output for the selected topics
+                    files        Input files
+                    modules      Module selection
+                    printf_scanf_selection
+                                 Selection of printf/scanf
+                    segments     Segment selection
+                    stack_usage  Stack depth
+--log_file file  Specify file for log output
+--make-lib file  Build the library file 'file' from the object files
+                 that follow (xlink --make-lib lib.r51 a.r51 b.r51);
+                 every program module becomes a library module, so it
+                 loads only when needed (-C). -o names the library file
+                 instead of the first file name
+--misrac1998[=arg,arg,...]
+                 Enable MISRA-C 1998 diagnostics
+                   all       Enable all rules
+                   required  Enable all required rules
+                   i         Enable rule i
+                   i-j       Enable rule i through j
+                   ~i        Disable rule i
+                   ~i-j      Disable rule i through j
+--misrac2004[=arg,arg,...]
+                 Enable MISRA-C 2004 diagnostics
+                     all       Enable all rules
+                     required  Enable all required rules
+                     X         Enable rule or chapter
+                     X-Y       Enable range
+                     ~X        Disable rule or chapter
+                     ~X-Y      Disable range
+                   where X and Y is one of:
+                     i         All rules in chapter i
+                     i.j       Rule i.j
+--misrac[=arg,arg,...]
+                 Alias for --misrac1998
+--misrac_verbose Enable verbose MISRA C messages
+--output_checksum_summary[=verbose]
+--segment_mirror [@]segment=[@]initializer_segment
+                 Setup initializer_segment to contain the
+                 content of segment
+                 @ Do not include the segment in the summary
+--stack_usage_control=file
+                 Read stack usage control file
+--threaded_lib   Threaded library support (check manual)
+-A filelist      Load as program: filename[,filename,...]
+-a{iw(.)[.]{.}}  Overlay control
+-B               Forced dump
+-C filelist      Load as library: filename[,filename,...]
+-ccpu            Define cpu type
+-Dsymbols        Define global entries: symbol[,symbol][,...]=[?=]value
+                   =   defines symbols
+                   =?= defines weak symbols
+-d               Disable code generation
+-E filelist      Empty load: filename[,filename,...]
+-ereplacelist    Define replace names for externals:
+                 extern to = extern from[,extern from]...
+-Fformat         Define format type
+-f file          Extend command line with file
+-G               Disable global typecheck
+-gsymbols        Require global entries: symb1,symb2,...
+-Hhexvalue       Specify filler byte(s)
+-h               Specify specific filler bytes
+    -h['fillstring']ranges[;ranges...] 
+                 Generate filler bytes in ranges
+                 If fillstring is not specified
+                 the fillstring from -H will be used
+-Ipath           Add path to the search path for files
+-Jsize,algo[,flags[,sym[,seg[,align[,[m][#]initial]]]]]][=[=]ranges[;ranges...]]
+                 Generate checksum
+   size          Size of checksum: 1, 2, or 4
+   algo          Algorithm: sum, crc16, crc32, or crc=poly
+   flags         Complement: 1 or 2
+                 Mirroring: m (both), a (in) or z (out)
+                 Toggle endianess of checksum: x
+                 Checksum 16-bit units: W
+                 Checksum 32-bit units: L
+   sym           Checksum symbol
+   seg           Put checksum in segment seg
+   align         Use alignment align for checksum
+   initial       Initial checksum value (defaults to 0)
+                 m specifies a mirrored initial value
+                 # specifies a bytewise initial value
+   ranges        Do checksum of bytes in ranges
+-j               Ignore module names
+-Ksegments=[-]increment,count
+                 Duplicate segment contents
+-Ldirectory      Generate a list in: directory
+-l file          Generate a list in: file
+-Mranges=ranges  Translate logical addresses to physical
+-N filelist      Forced root: filename[,filename,...]
+-n[c]            No local symbols
+    -n           Suppress all module-local symbols
+    -nc          Suppress only compiler-generated symbols
+-Oformat[,variant][=filename]
+                 Additional output file using format 'format'
+-o file          Name the output file 'file'
+-Psegmentlist    Define packed segments:
+                 {seg a}[,seg b]...[=range1[,range2]...]
+-pnn             Page listing with 'nn' lines/page (10-150)
+-Qsegment=initializer_segment
+                 Setup for copy init of segment
+-R[w]            Disable range check
+-r[char]         Link debug system
+-S               Silent operation of linker on terminal
+-s label         Specify entry point
+-Uranges=ranges  Declare address sharing
+-v               Print out version info
+-w               Disable warning(s)
+    -w           Disable all warnings
+    -wid[=sev]   Change severity of diagnostic 'id' to 'sev'
+        sev is one of (i is the default):
+           e     Error, this diagnostic is now an error
+           i     Ignore, this diagnostic is now turned off
+           w     Warning, this diagnostic is now a warning
+    -ws          Warnings affect program status
+    -wt          Disable extra type info for some warnings
+-X filelist      Forced non root: filename[,filename,...]
+-x[s][m][n][e][o][h][i][r]
+                 Generate linker list file
+    -xs          Segment map
+    -xm          Module map
+    -xn          Module summary
+    -xe          Entry list
+    -xo          Static overlay map
+    -xh          HTML format
+    -xi          Include suppressed entries
+    -xr          Output Rocksoft model checksum info
+-Y{character}    Extended format operation
+-yflags          Extended format operation
+-Zsegmentlist    Define segments: {seg a}[,seg b]...[=range1[,range2]...]
+-z[a][b][i][o][s][p][r]                
+                 Disable overlap checks
+    -z           Disable all overlap checks
+    -za          Ignore absolute overlaps
+    -zb          Ignore overlaps in bit memory
+    -zi          Ignore all overlaps
+    -zo          Warn for overlaps in bit memory
+    -zp          Warn for overlaps in sfr memory
+    -zr=range[,range[,range]]
+                 Ignore all overlaps in the specified ranges
+    -zs          Ignore overlaps in sfr memory

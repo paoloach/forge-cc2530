@@ -1,0 +1,445 @@
+        NAME long_compare_test
+
+        EXTERN ?L_EQ_X
+        EXTERN ?SL_GT_X
+        EXTERN ?SL_GE_X
+        EXTERN ?UL_GE_X
+        EXTERN ?UL_GT
+        EXTERN ?UL_GT_C
+        EXTERN ?UL_GT_X
+
+        PUBLIC ?V0
+        PUBLIC test_entry
+
+VALUE_COUNT EQU 35
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+?V0:            DS 1
+lhs:            DS 4
+rhs:            DS 4
+state:          DS 15
+loop_i:         DS 1
+loop_j:         DS 1
+random_lo:      DS 1
+random_hi:      DS 1
+rng:            DS 4
+code_l:         DS 1
+code_h:         DS 1
+code_index:     DS 1
+case_parity:    DS 1
+
+        RSEG TEST_X:XDATA:NOROOT(0)
+rhs_x:          DS 4
+records:        DS 42
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x07
+        MOV DPTR,#records
+        MOV R0,#42
+        CLR A
+clear_records:
+        MOVX @DPTR,A
+        INC DPTR
+        DJNZ R0,clear_records
+        MOV rng,#0x78
+        MOV rng+1,#0x56
+        MOV rng+2,#0x34
+        MOV rng+3,#0x12
+        MOV case_parity,#0
+        MOV loop_i,#0
+outer_directed:
+        LCALL load_lhs
+        MOV loop_j,#0
+inner_directed:
+        LCALL load_rhs
+        LCALL run_all
+        INC loop_j
+        MOV A,loop_j
+        CJNE A,#VALUE_COUNT,inner_directed
+        INC loop_i
+        MOV A,loop_i
+        CJNE A,#VALUE_COUNT,outer_directed
+
+        MOV random_hi,#0x27
+        MOV random_lo,#0x10
+        MOV code_index,#0
+random_loop:
+        LCALL random_lhs
+        LCALL random_rhs
+        LCALL run_all
+        DEC random_lo
+        MOV A,random_lo
+        CJNE A,#0xFF,random_check
+        DEC random_hi
+random_check:
+        ORL A,random_hi
+        JNZ random_loop
+
+        MOV DPTR,#records
+        MOV R0,#42
+print_records:
+        MOVX A,@DPTR
+        LCALL print_hex
+        INC DPTR
+        DJNZ R0,print_records
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+load_lhs:
+        MOV DPTR,#values
+        MOV A,loop_i
+        MOV B,#4
+        MUL AB
+        ADD A,DPL
+        MOV DPL,A
+        MOV A,B
+        ADDC A,DPH
+        MOV DPH,A
+        MOV R0,#lhs
+        MOV R1,#4
+load_lhs_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R1,load_lhs_loop
+        RET
+
+load_rhs:
+        MOV DPTR,#values
+        MOV A,loop_j
+        MOV B,#4
+        MUL AB
+        ADD A,DPL
+        MOV DPL,A
+        MOV A,B
+        ADDC A,DPH
+        MOV DPH,A
+        MOV code_l,DPL
+        MOV code_h,DPH
+        MOV R0,#rhs
+        MOV R1,#4
+load_rhs_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R1,load_rhs_loop
+        MOV DPTR,#rhs_x
+        MOV R0,#rhs
+        MOV R1,#4
+load_rhs_x_loop:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        DJNZ R1,load_rhs_x_loop
+        RET
+
+random_lhs:
+        MOV R0,#lhs
+        MOV R1,#4
+random_lhs_loop:
+        LCALL next_random
+        MOV @R0,A
+        INC R0
+        DJNZ R1,random_lhs_loop
+        RET
+
+random_rhs:
+        MOV DPTR,#random_code_values
+        MOV A,code_index
+        MOV B,#4
+        MUL AB
+        ADD A,DPL
+        MOV DPL,A
+        MOV A,B
+        ADDC A,DPH
+        MOV DPH,A
+        MOV code_l,DPL
+        MOV code_h,DPH
+        INC code_index
+        MOV DPTR,#rhs_x
+        MOV R0,#rhs
+        MOV R1,#4
+random_rhs_loop:
+        LCALL next_random
+        MOV @R0,A
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        DJNZ R1,random_rhs_loop
+        RET
+
+next_random:
+        MOV B,rng
+        CLR C
+        MOV A,rng+3
+        RRC A
+        MOV rng+3,A
+        MOV A,rng+2
+        RRC A
+        MOV rng+2,A
+        MOV A,rng+1
+        RRC A
+        MOV rng+1,A
+        MOV A,rng
+        RRC A
+        MOV rng,A
+        JNB B.0,random_done
+        MOV A,rng
+        XRL A,#0x20
+        MOV rng,A
+        MOV A,rng+1
+        XRL A,#0x83
+        MOV rng+1,A
+        MOV A,rng+2
+        XRL A,#0xB8
+        MOV rng+2,A
+        MOV A,rng+3
+        XRL A,#0xED
+        MOV rng+3,A
+random_done:
+        MOV A,rng
+        RET
+
+run_all:
+        LCALL init_regs
+        MOV DPTR,#rhs_x
+        LCALL ?L_EQ_X
+        MOV state+13,SP
+        MOV DPTR,#records
+        LCALL record_eq
+
+        LCALL init_regs
+        MOV DPTR,#rhs_x
+        LCALL ?SL_GT_X
+        MOV state+13,SP
+        MOV DPTR,#records+6
+        LCALL record_c
+
+        LCALL init_regs
+        MOV DPTR,#rhs_x
+        LCALL ?SL_GE_X
+        MOV state+13,SP
+        MOV DPTR,#records+12
+        LCALL record_c
+
+        LCALL init_regs
+        MOV DPTR,#rhs_x
+        LCALL ?UL_GE_X
+        MOV state+13,SP
+        MOV DPTR,#records+18
+        LCALL record_c
+
+        LCALL init_regs
+        LCALL ?UL_GT
+        MOV state+13,SP
+        MOV DPTR,#records+24
+        LCALL record_c
+
+        LCALL init_regs
+        MOV DPL,code_l
+        MOV DPH,code_h
+        LCALL ?UL_GT_C
+        MOV state+13,SP
+        MOV DPTR,#records+30
+        LCALL record_c
+
+        LCALL init_regs
+        MOV DPTR,#rhs_x
+        LCALL ?UL_GT_X
+        MOV state+13,SP
+        MOV DPTR,#records+36
+        LCALL record_c
+        RET
+
+init_regs:
+        MOV R0,#lhs
+        MOV R1,#rhs
+        MOV R2,#0x12
+        MOV R3,#0x34
+        MOV R4,#0x56
+        MOV R5,#0x78
+        MOV R6,#0x9A
+        MOV R7,#0xBC
+        MOV B,#0xDE
+        MOV ?V0,#0xA5
+        MOV A,case_parity
+        XRL A,#1
+        MOV case_parity,A
+        JZ init_even
+        MOV PSW,#0xE4
+        RET
+init_even:
+        MOV PSW,#0x64
+        RET
+
+record_eq:
+        LCALL capture_state
+        MOV A,state
+        JNZ record_counted
+        SJMP record_count
+record_c:
+        LCALL capture_state
+        MOV A,state+1
+        JNB ACC.7,record_counted
+record_count:
+        MOV R6,DPL
+        MOV R7,DPH
+        INC DPTR
+        INC DPTR
+        INC DPTR
+        INC DPTR
+        MOVX A,@DPTR
+        ADD A,#1
+        MOVX @DPTR,A
+        INC DPTR
+        MOVX A,@DPTR
+        ADDC A,#0
+        MOVX @DPTR,A
+        MOV DPL,R6
+        MOV DPH,R7
+record_counted:
+        MOV R6,DPL
+        MOV R7,DPH
+        MOVX A,@DPTR
+        MOV R2,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R3,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R4,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R5,A
+        MOV R0,#state
+        MOV R1,#15
+hash_loop:
+        MOV A,@R0
+        ADD A,R2
+        MOV R2,A
+        CLR A
+        ADDC A,R3
+        MOV R3,A
+        MOV A,R2
+        ADD A,R4
+        MOV R4,A
+        MOV A,R3
+        ADDC A,R5
+        MOV R5,A
+        INC R0
+        DJNZ R1,hash_loop
+        MOV DPL,R6
+        MOV DPH,R7
+        MOV A,R2
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R3
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R4
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R5
+        MOVX @DPTR,A
+        RET
+
+capture_state:
+        MOV state,A
+        MOV state+1,PSW
+        MOV state+2,R0
+        MOV state+3,R1
+        MOV state+4,R2
+        MOV state+5,R3
+        MOV state+6,R4
+        MOV state+7,R5
+        MOV state+8,R6
+        MOV state+9,R7
+        MOV state+10,B
+        MOV state+11,DPL
+        MOV state+12,DPH
+        MOV A,?V0
+        MOV state+14,A
+        RET
+
+print_hex:
+        MOV R6,DPL
+        MOV R7,DPH
+        MOV B,A
+        SWAP A
+        LCALL print_nibble
+        MOV A,B
+        LCALL print_nibble
+        MOV DPL,R6
+        MOV DPH,R7
+        RET
+
+print_nibble:
+        ANL A,#0x0F
+        MOV R2,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R2
+        ADD A,#55
+        SJMP print_character
+print_decimal:
+        MOV A,R2
+        ADD A,#48
+print_character:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+values:
+        DB 0x00,0x00,0x00,0x00
+        DB 0x01,0x00,0x00,0x00
+        DB 0xFF,0xFF,0xFF,0xFF
+        DB 0xFF,0xFF,0xFF,0x7F
+        DB 0x00,0x00,0x00,0x80
+        DB 0x02,0x00,0x00,0x00
+        DB 0x04,0x00,0x00,0x00
+        DB 0x08,0x00,0x00,0x00
+        DB 0x10,0x00,0x00,0x00
+        DB 0x20,0x00,0x00,0x00
+        DB 0x40,0x00,0x00,0x00
+        DB 0x80,0x00,0x00,0x00
+        DB 0x00,0x01,0x00,0x00
+        DB 0x00,0x02,0x00,0x00
+        DB 0x00,0x04,0x00,0x00
+        DB 0x00,0x08,0x00,0x00
+        DB 0x00,0x10,0x00,0x00
+        DB 0x00,0x20,0x00,0x00
+        DB 0x00,0x40,0x00,0x00
+        DB 0x00,0x80,0x00,0x00
+        DB 0x00,0x00,0x01,0x00
+        DB 0x00,0x00,0x02,0x00
+        DB 0x00,0x00,0x04,0x00
+        DB 0x00,0x00,0x08,0x00
+        DB 0x00,0x00,0x10,0x00
+        DB 0x00,0x00,0x20,0x00
+        DB 0x00,0x00,0x40,0x00
+        DB 0x00,0x00,0x80,0x00
+        DB 0x00,0x00,0x00,0x01
+        DB 0x00,0x00,0x00,0x02
+        DB 0x00,0x00,0x00,0x04
+        DB 0x00,0x00,0x00,0x08
+        DB 0x00,0x00,0x00,0x10
+        DB 0x00,0x00,0x00,0x20
+        DB 0x00,0x00,0x00,0x40
+
+random_code_values:
+#include "long_compare_random_vectors.inc"
+
+        END test_entry

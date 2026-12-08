@@ -1,0 +1,347 @@
+        NAME startup_cc2530_test
+
+; Differential harness for phase 2, group 8 (startup).
+;
+; This file is a template.  startup_cc2530_test.py substitutes the @@...@@
+; placeholders for every vector (sizes, table contents, REQUIRE list, low-level
+; hook, run mode, virtual-register pattern) and assembles the result in the
+; work directory.  Each vector needs a fresh reset, so each vector is a fresh
+; image; the driver is the entry point.
+;
+; The same harness is linked four ways: against the IAR CLib and against
+; runtime/src/startup_cc2530.s51, once with Z-Stack's chipcon_cstartup.s51
+; forced on both sides (test A) and once as the real free build (test B).
+;
+; main is reached through ?call_main's banked call and returns with ?BRET, so
+; the exit loop that follows is exercised.  The three run modes are selected at
+; generation time:
+;   capture      main writes the marker/pattern and stops the simulator
+;   exit         main returns, ?call_main calls exit through ?BCALL
+;   exit_direct  main calls exit directly from a stub
+;
+; The simulator wrapper takes a snapshot of all IDATA, all SFRs, the low XDATA
+; and the six initializer tables at the address of main, before main executes;
+; it takes a second snapshot when the program stops or enters the exit loop.
+
+        EXTERN ?BCALL
+        EXTERN ?BRET
+        EXTERN exit
+        EXTERN __low_level_init_call
+        EXTERN ?RESET_PDATA_BANK
+        EXTERN ?XSP
+
+        EXTERN ?VB
+        EXTERN ?V0
+        EXTERN ?V1
+        EXTERN ?V2
+        EXTERN ?V3
+        EXTERN ?V4
+        EXTERN ?V5
+        EXTERN ?V6
+        EXTERN ?V7
+        EXTERN ?V8
+        EXTERN ?V9
+        EXTERN ?V10
+        EXTERN ?V11
+        EXTERN ?V12
+        EXTERN ?V13
+        EXTERN ?V14
+        EXTERN ?V15
+
+@@REQUIRES@@
+@@LLI_REQUIRE@@
+
+        REQUIRE ?RESET_PDATA_BANK
+        REQUIRE ?XSP
+
+        PUBLIC main
+        PUBLIC main_snapshot
+        PUBLIC __low_level_init
+        PUBLIC signature_x
+        PUBLIC signature_d
+        PUBLIC start_bdata_z, end_bdata_z
+        PUBLIC start_data_z, end_data_z
+        PUBLIC start_idata_z, end_idata_z
+        PUBLIC start_pdata_z, end_pdata_z
+        PUBLIC start_xdata_z, end_xdata_z
+        PUBLIC start_ixdata_z, end_ixdata_z
+        PUBLIC start_bdata_i, end_bdata_i
+        PUBLIC start_data_i, end_data_i
+        PUBLIC start_idata_i, end_idata_i
+        PUBLIC start_pdata_i, end_pdata_i
+        PUBLIC start_xdata_i, end_xdata_i
+        PUBLIC start_ixdata_i, end_ixdata_i
+        PUBLIC tstart_bdata, tend_bdata
+        PUBLIC tstart_data, tend_data
+        PUBLIC tstart_idata, tend_idata
+        PUBLIC tstart_pdata, tend_pdata
+        PUBLIC tstart_xdata, tend_xdata
+        PUBLIC tstart_ixdata, tend_ixdata
+
+; ---------------------------------------------------------------------------
+; Initializer tables in root CODE.  The copy routines read exactly S bytes;
+; the bytes outside S in each slot are linker filler and are never read.
+; ---------------------------------------------------------------------------
+        RSEG BDATA_ID:CODE
+tstart_bdata:
+@@TABLE_BDATA@@
+tend_bdata:
+
+        RSEG DATA_ID:CODE
+tstart_data:
+@@TABLE_DATA@@
+tend_data:
+
+        RSEG IDATA_ID:CODE
+tstart_idata:
+@@TABLE_IDATA@@
+tend_idata:
+
+        RSEG PDATA_ID:CODE
+tstart_pdata:
+@@TABLE_PDATA@@
+tend_pdata:
+
+        RSEG XDATA_ID:CODE
+tstart_xdata:
+@@TABLE_XDATA@@
+tend_xdata:
+
+        RSEG IXDATA_ID:CODE
+tstart_ixdata:
+@@TABLE_IXDATA@@
+tend_ixdata:
+
+; ---------------------------------------------------------------------------
+; Target segments.  The sizes come from the vector; the linker places each
+; segment in its fixed slot.  The simulator wrapper prefills all of IDATA and
+; XDATA with 0xAA before the first instruction, so the zero and copy routines
+; are both observable.
+; ---------------------------------------------------------------------------
+        RSEG BDATA_Z:DATA
+start_bdata_z:
+        DS @@SZ_BDATA_Z@@
+end_bdata_z:
+
+        RSEG DATA_Z:DATA
+start_data_z:
+        DS @@SZ_DATA_Z@@
+end_data_z:
+
+        RSEG IDATA_Z:IDATA
+start_idata_z:
+        DS @@SZ_IDATA_Z@@
+end_idata_z:
+
+        RSEG PDATA_Z:XDATA
+start_pdata_z:
+        DS @@SZ_PDATA_Z@@
+end_pdata_z:
+
+        RSEG XDATA_Z:XDATA
+start_xdata_z:
+        DS @@SZ_XDATA_Z@@
+end_xdata_z:
+
+        RSEG IXDATA_Z:XDATA
+start_ixdata_z:
+        DS @@SZ_IXDATA_Z@@
+end_ixdata_z:
+
+        RSEG BDATA_I:DATA
+start_bdata_i:
+        DS @@SZ_BDATA_I@@
+end_bdata_i:
+
+        RSEG DATA_I:DATA
+start_data_i:
+        DS @@SZ_DATA_I@@
+end_data_i:
+
+        RSEG IDATA_I:IDATA
+start_idata_i:
+        DS @@SZ_IDATA_I@@
+end_idata_i:
+
+        RSEG PDATA_I:XDATA
+start_pdata_i:
+        DS @@SZ_PDATA_I@@
+end_pdata_i:
+
+        RSEG XDATA_I:XDATA
+start_xdata_i:
+        DS @@SZ_XDATA_I@@
+end_xdata_i:
+
+        RSEG IXDATA_I:XDATA
+start_ixdata_i:
+        DS @@SZ_IXDATA_I@@
+end_ixdata_i:
+
+; The known marker/pattern that main leaves behind (XDATA 0x0800).
+        RSEG SIG_X:XDATA:NOROOT(0)
+signature_x:
+        DS 16
+
+; Saved banked return context (bank, return high, return low).  It lives
+; outside every dumped range, so no link-dependent address enters the diff.
+        RSEG SNAP_SAVE:XDATA:NOROOT(0)
+        DS 3
+
+; A second, IDATA marker that main writes below the target slots.
+        RSEG TEST_D:DATA:NOROOT(0)
+signature_d:
+        DS 4
+
+; ---------------------------------------------------------------------------
+; Harness code, fixed at CODE 0x1000.
+; ---------------------------------------------------------------------------
+        RSEG HARNESS:CODE:NOROOT(0)
+main:
+; Normalize the banked return context before the snapshot.  The three bytes
+; that ?BCALL left on the stack contain the return address inside ?call_main,
+; which differs between the reference and the candidate because their code is
+; placed differently.  Save them outside the dumped XDATA and replace them
+; with zero, so the IDATA/ISTACK snapshot shows only the startup result.
+        MOV A,SP
+        MOV R0,A
+        MOV A,@R0
+        MOV DPTR,#0x4000
+        MOVX @DPTR,A
+        DEC R0
+        MOV A,@R0
+        INC DPTR
+        MOVX @DPTR,A
+        DEC R0
+        MOV A,@R0
+        INC DPTR
+        MOVX @DPTR,A
+        MOV A,#0
+        MOV @R0,A
+        INC R0
+        MOV @R0,A
+        INC R0
+        MOV @R0,A
+main_snapshot:
+; Write the 16 byte signature to XDATA 0x0800.
+        MOV DPTR,#signature_x
+        MOV A,#0xA5
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x5A
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x3C
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0xC3
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x00
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0xFF
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x11
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0xEE
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x42
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x24
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x81
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x18
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x99
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x66
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0x7E
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,#0xE7
+        MOVX @DPTR,A
+
+; Leave a four byte IDATA marker at 0x2c..0x2f.
+        MOV signature_d,#0x12
+        MOV signature_d+1,#0x34
+        MOV signature_d+2,#0x56
+        MOV signature_d+3,#0x78
+
+; Print the 16 byte signature through the simulator's output port.
+        MOV DPTR,#signature_x
+        MOV R2,#16
+sig_print:
+        MOVX A,@DPTR
+        LCALL print_hex_byte
+        INC DPTR
+        DJNZ R2,sig_print
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+
+@@MAIN_MODE@@
+
+; __low_level_init: return the vector's char in R1.  It also plants a known
+; pattern in the virtual registers, so a linked call part is observable and a
+; skipped init chain does not clobber it.
+__low_level_init:
+@@VREG_PATTERN@@
+        MOV R1,#@@LLI_RET@@
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+; Restore the banked return context and return to ?call_main's caller.
+restore_context:
+        MOV A,SP
+        MOV R0,A
+        MOV DPTR,#0x4000
+        MOVX A,@DPTR
+        MOV @R0,A
+        DEC R0
+        INC DPTR
+        MOVX A,@DPTR
+        MOV @R0,A
+        DEC R0
+        INC DPTR
+        MOVX A,@DPTR
+        MOV @R0,A
+        LJMP ?BRET
+
+        END main

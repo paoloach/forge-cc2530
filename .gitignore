@@ -1,0 +1,17 @@
+target/
+build/
+build-*/
+.venv*/
+__pycache__/
+*.pyc
+runtime/lib/
+# local reference outputs: produced with IAR, contain personal paths
+a8051/app/tests/startup/ref/
+a8051/app/tests/startup/ours/
+# local IAR installation, never to be committed
+8051/
+# local work diaries and notes
+HANDOFF*.md
+PIANO*.md
+PROBLEMI_*.md
+kiloOptimizeSuggesiton.md

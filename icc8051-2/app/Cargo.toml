@@ -1,0 +1,15 @@
+[package]
+name = "icc8051"
+version = "0.1.0"
+edition = "2021"
+description = "Portable 8051 C compiler compatible with the IAR icc8051 command line and output files"
+
+[[bin]]
+name = "icc8051"
+path = "src/main.rs"
+
+# No third-party dependencies: builds the same way on Windows and Linux.
+[dependencies]
+
+[profile.release]
+opt-level = 2

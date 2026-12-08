@@ -1,0 +1,187 @@
+        NAME call_ind_banked_test
+
+; T2 hole: a real ?CALL_IND through a root-bank relay into code that is
+; physically placed in a nonzero CC2530 bank.
+;
+; The root bank contains two relays.  Each relay is an LCALL ?BDISPATCH
+; followed by DC24 <logical target>.  A caller in the root bank loads the
+; relay address into DPTR and calls ?CALL_IND; ?CALL_IND jumps to the relay,
+; the relay selects the bank and returns into the target, and the target
+; leaves with ?BRET.
+;
+; The two targets are placed at the same logical window (0x8000) of two
+; different banks.  They write distinct markers, so a wrong page byte (wrong
+; FMAP) executes the other bank's code and cannot produce the expected
+; record.  The caller bank is recorded after every call to prove that ?BRET
+; restored ?CBANK and not merely that the relay relocated the target.
+
+        EXTERN ?CALL_IND
+        EXTERN ?BRET
+        EXTERN ?BDISPATCH
+        EXTERN ?CBANK
+
+        PUBLIC test_entry
+        PUBLIC ?V0
+        PUBLIC ?VB
+        PUBLIC ?XSP
+        PUBLIC ?RESET_CODE_BANK
+        PUBLIC relay1
+        PUBLIC relay2
+        PUBLIC bank1_target
+        PUBLIC bank2_target
+        PUBLIC hits
+        PUBLIC guards
+
+        RSEG VREG:IDATA:NOROOT(0)
+?V0:    DS 16
+?VB:    DS 1
+?XSP:   DS 2
+?RESET_CODE_BANK: DS 1
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+rec:            DS 8
+caller_bank:    DS 1
+scenario:       DS 1
+
+        RSEG TEST_X:XDATA:NOROOT(0)
+hits:           DS 2
+guards:         DS 4
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x80
+        MOV scenario,#0
+main_loop:
+        MOV A,scenario
+        CJNE A,#6,run_one
+        SJMP main_done
+run_one:
+        MOV DPTR,#banks
+        MOV A,scenario
+        MOVC A,@A+DPTR
+        MOV caller_bank,A
+        LCALL run_scenario
+        LCALL emit_record
+        INC scenario
+        SJMP main_loop
+main_done:
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+; One record: hits[0], hits[1], guards[0..3], ?CBANK after call 1, after call 2.
+run_scenario:
+        MOV DPTR,#hits
+        CLR A
+        MOVX @DPTR,A
+        INC DPTR
+        MOVX @DPTR,A
+        MOV DPTR,#guards
+        MOV A,#0xEE
+        MOV R0,#4
+clear_guards:
+        MOVX @DPTR,A
+        INC DPTR
+        DJNZ R0,clear_guards
+        MOV A,caller_bank
+        MOV ?CBANK,A
+        MOV DPTR,#relay1
+        LCALL ?CALL_IND
+        MOV A,?CBANK
+        MOV rec+6,A
+        MOV DPTR,#relay2
+        LCALL ?CALL_IND
+        MOV A,?CBANK
+        MOV rec+7,A
+        MOV DPTR,#hits
+        MOVX A,@DPTR
+        MOV rec+0,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV rec+1,A
+        MOV DPTR,#guards
+        MOVX A,@DPTR
+        MOV rec+2,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV rec+3,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV rec+4,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV rec+5,A
+        RET
+
+emit_record:
+        MOV R0,#rec
+        MOV R2,#8
+emit_loop:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,emit_loop
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+relay1:
+        LCALL ?BDISPATCH
+        DC24 bank1_target
+relay2:
+        LCALL ?BDISPATCH
+        DC24 bank2_target
+
+banks:
+        DB 0x00,0x01,0x02,0x03,0x7F,0xFF
+
+        RSEG BANK1:CODE:NOROOT(0)
+bank1_target:
+        MOV DPTR,#hits
+        MOV A,#0xB1
+        MOVX @DPTR,A
+        MOV DPTR,#guards
+        MOV A,#0x11
+        MOVX @DPTR,A
+        LJMP ?BRET
+
+        RSEG BANK2:CODE:NOROOT(0)
+bank2_target:
+        MOV DPTR,#hits+1
+        MOV A,#0xB2
+        MOVX @DPTR,A
+        MOV DPTR,#guards+1
+        MOV A,#0x22
+        MOVX @DPTR,A
+        LJMP ?BRET
+
+        END test_entry

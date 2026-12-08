@@ -1,0 +1,9 @@
+        NAME asmfn
+        PUBLIC asmfn
+        RSEG NEAR_CODE:CODE:NOROOT(0)
+asmfn:
+        MOV     A,R1
+        ADD     A,#5
+        MOV     R1,A
+        RET
+        END

@@ -1,0 +1,182 @@
+        NAME long_compare
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+        EXTERN ?V0
+
+        PUBLIC ?L_EQ_X
+        PUBLIC ?SL_GT_X
+        PUBLIC ?SL_GE_X
+        PUBLIC ?UL_GE_X
+        PUBLIC ?UL_GT
+        PUBLIC ?UL_GT_C
+        PUBLIC ?UL_GT_X
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+?L_EQ_X:
+        MOVX A,@DPTR
+        XRL A,@R0
+        JNZ lc_equal_done
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        XRL A,@R0
+        JNZ lc_equal_done
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        XRL A,@R0
+        JNZ lc_equal_done
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        XRL A,@R0
+lc_equal_done:
+        RET
+
+?UL_GT_X:
+        CLR C
+        MOVX A,@DPTR
+        SUBB A,@R0
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        RET
+
+?SL_GT_X:
+        CLR C
+        MOVX A,@DPTR
+        SUBB A,@R0
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        MOV C,OV
+        XRL A,PSW
+        RLC A
+        RET
+
+?UL_GE_X:
+        PUSH ?V0
+        CLR C
+        MOVX A,@DPTR
+        SUBB A,@R0
+        MOV ?V0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        ORL ?V0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        ORL ?V0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        ORL A,?V0
+        JNZ lc_unsigned_ge_done
+        SETB C
+lc_unsigned_ge_done:
+        POP ?V0
+        RET
+
+?SL_GE_X:
+        PUSH ?V0
+        CLR C
+        MOVX A,@DPTR
+        SUBB A,@R0
+        MOV ?V0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        ORL ?V0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        ORL ?V0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        ORL ?V0,A
+        MOV C,OV
+        XRL A,PSW
+        RLC A
+        MOV A,?V0
+        JNZ lc_signed_ge_done
+        SETB C
+lc_signed_ge_done:
+        POP ?V0
+        RET
+
+?UL_GT:
+        CLR C
+        MOV A,@R1
+        SUBB A,@R0
+        INC R0
+        INC R1
+        MOV A,@R1
+        SUBB A,@R0
+        INC R0
+        INC R1
+        MOV A,@R1
+        SUBB A,@R0
+        INC R0
+        INC R1
+        MOV A,@R1
+        SUBB A,@R0
+        RET
+
+?UL_GT_C:
+        CLR C
+        CLR A
+        MOVC A,@A+DPTR
+        SUBB A,@R0
+        INC R0
+        MOV A,#1
+        MOVC A,@A+DPTR
+        SUBB A,@R0
+        INC R0
+        MOV A,#2
+        MOVC A,@A+DPTR
+        SUBB A,@R0
+        INC R0
+        MOV A,#3
+        MOVC A,@A+DPTR
+        SUBB A,@R0
+        RET
+
+        END

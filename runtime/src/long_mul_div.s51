@@ -1,0 +1,297 @@
+        NAME long_mul_div
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+        PUBLIC ?L_MUL
+        PUBLIC ?L_NEG
+        PUBLIC ?L_SHL
+        PUBLIC ?UL_DIV_MOD
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+; Two's complement negate of the four byte value at R0, least significant
+; byte first.  The result replaces the operand and R0 ends on the last byte.
+?L_NEG:
+        CLR A
+        CLR C
+        SUBB A,@R0
+        MOV @R0,A
+        INC R0
+        CLR A
+        SUBB A,@R0
+        MOV @R0,A
+        INC R0
+        CLR A
+        SUBB A,@R0
+        MOV @R0,A
+        INC R0
+        CLR A
+        SUBB A,@R0
+        MOV @R0,A
+        RET
+
+; Low 32 bits of the product of the two four byte values at R0 and R1.
+; R0 starts on the low byte and is advanced by three, R1 is unchanged.
+?L_MUL:
+        INC R0
+        INC R0
+        INC R0
+lmd_mul_body:
+        MOV A,R2
+        PUSH ACC
+        MOV A,R3
+        PUSH ACC
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        MOV R2,A
+        DEC R0
+        INC R1
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        ADD A,R2
+        MOV R2,A
+        DEC R0
+        INC R1
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        ADD A,R2
+        MOV R2,A
+        DEC R0
+        INC R1
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        ADD A,R2
+        MOV R2,A
+        DEC R1
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        MOV R3,A
+        MOV A,B
+        ADD A,R2
+        MOV R2,A
+        DEC R1
+        INC R0
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        ADD A,R3
+        MOV R3,A
+        MOV A,B
+        ADDC A,R2
+        MOV R2,A
+        DEC R1
+        INC R0
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        ADD A,R3
+        MOV R3,A
+        MOV A,B
+        ADDC A,R2
+        MOV R2,A
+        DEC R0
+        DEC R0
+        INC R1
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        XCH A,B
+        ADD A,R3
+        MOV R3,A
+        CLR A
+        ADDC A,R2
+        MOV R2,A
+        DEC R1
+        INC R0
+        MOV A,@R1
+        XCH A,B
+        XCH A,@R0
+        MUL AB
+        ADD A,@R0
+        MOV @R0,A
+        MOV A,B
+        ADDC A,R3
+        MOV R3,A
+        CLR A
+        ADDC A,R2
+        MOV R2,A
+        DEC R0
+        MOV B,@R0
+        MOV A,@R1
+        MUL AB
+        MOV @R0,A
+        MOV A,B
+        INC R0
+        ADD A,@R0
+        MOV @R0,A
+        CLR A
+        ADDC A,R3
+        INC R0
+        MOV @R0,A
+        CLR A
+        ADDC A,R2
+        INC R0
+        MOV @R0,A
+        POP ACC
+        MOV R3,A
+        POP ACC
+        MOV R2,A
+        RET
+
+; Logical left shift of the four byte value at R0 by the count in A.
+; R0 starts on the low byte and ends on the high byte.  A is zeroed by the
+; loop; the last bit shifted out is left in CY.
+?L_SHL:
+        JNZ lmd_shl_body
+        INC R0
+        INC R0
+        INC R0
+        RET
+lmd_shl_rewind:
+        JZ lmd_shl_done
+lmd_shl_rewind_dec:
+        DEC R0
+        DEC R0
+        DEC R0
+lmd_shl_body:
+        XCH A,@R0
+        CLR C
+        RLC A
+        XCH A,@R0
+        INC R0
+        XCH A,@R0
+        RLC A
+        XCH A,@R0
+        INC R0
+        XCH A,@R0
+        RLC A
+        XCH A,@R0
+        INC R0
+        XCH A,@R0
+        RLC A
+        XCH A,@R0
+        DJNZ ACC,lmd_shl_rewind_dec
+lmd_shl_done:
+        RET
+
+; Unsigned 32 by 32 division.  R0 points to the dividend, R1 to the divisor.
+; The quotient replaces the dividend at R0 and the remainder replaces the
+; divisor at R1; both pointers are unchanged.  R4..R7 are saved and restored.
+?UL_DIV_MOD:
+        CLR A
+        XCH A,R7
+        PUSH ACC
+        CLR A
+        XCH A,R6
+        PUSH ACC
+        CLR A
+        XCH A,R5
+        PUSH ACC
+        CLR A
+        XCH A,R4
+        PUSH ACC
+        MOV B,#0x20
+lmd_div_loop:
+        MOV A,@R0
+        ADD A,@R0
+        MOV @R0,A
+        INC R0
+        MOV A,@R0
+        RLC A
+        MOV @R0,A
+        INC R0
+        MOV A,@R0
+        RLC A
+        MOV @R0,A
+        INC R0
+        MOV A,@R0
+        RLC A
+        MOV @R0,A
+        DEC R0
+        DEC R0
+        DEC R0
+        MOV A,R4
+        RLC A
+        MOV R4,A
+        MOV A,R5
+        RLC A
+        MOV R5,A
+        MOV A,R6
+        RLC A
+        MOV R6,A
+        MOV A,R7
+        RLC A
+        MOV R7,A
+        CLR C
+        MOV A,R4
+        SUBB A,@R1
+        INC R1
+        MOV A,R5
+        SUBB A,@R1
+        INC R1
+        MOV A,R6
+        SUBB A,@R1
+        INC R1
+        MOV A,R7
+        SUBB A,@R1
+        DEC R1
+        DEC R1
+        DEC R1
+        JC lmd_div_skip
+        MOV R7,A
+        MOV A,R4
+        SUBB A,@R1
+        MOV R4,A
+        INC R1
+        MOV A,R5
+        SUBB A,@R1
+        MOV R5,A
+        INC R1
+        MOV A,R6
+        SUBB A,@R1
+        MOV R6,A
+        DEC R1
+        DEC R1
+        INC @R0
+lmd_div_skip:
+        DJNZ B,lmd_div_loop
+        MOV A,R4
+        MOV @R1,A
+        INC R1
+        MOV A,R5
+        MOV @R1,A
+        INC R1
+        MOV A,R6
+        MOV @R1,A
+        INC R1
+        MOV A,R7
+        MOV @R1,A
+        DEC R1
+        DEC R1
+        DEC R1
+        POP ACC
+        MOV R4,A
+        POP ACC
+        MOV R5,A
+        POP ACC
+        MOV R6,A
+        POP ACC
+        MOV R7,A
+        RET
+
+        END

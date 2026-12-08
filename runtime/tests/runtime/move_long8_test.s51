@@ -1,0 +1,292 @@
+        NAME move_long8_test
+
+        EXTERN ?MOVE_LONG8_XDATA_IDATA
+        EXTERN ?MOVE_LONG8_XDATA_XDATA
+
+        PUBLIC ?V0
+        PUBLIC test_entry
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+?V0:            DS 1
+state:          DS 15
+res:            DS 12
+vec_ptr:        DS 2
+remaining:      DS 2
+cur:            DS 13
+case_parity:    DS 1
+pair_parity:    DS 1
+addr_s:         DS 2
+addr_d:         DS 2
+src_off         EQU cur+8
+dst_off         EQU cur+9
+win_base        EQU cur+10
+src_idata       EQU cur+12
+
+        RSEG TEST_X:XDATA:NOROOT(0)
+xanchor:        DS 1
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x07
+        MOV DPTR,#vectors
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        MOV case_parity,#0
+        MOV pair_parity,#0
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+main_loop:
+        LCALL load_vector
+        LCALL run_xdata_xdata
+        LCALL run_xdata_idata
+        INC pair_parity
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        MOV A,remaining
+        ORL A,remaining+1
+        JNZ main_loop
+main_done:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+load_vector:
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        MOV R0,#cur
+        MOV R2,#13
+load_vector_loop:
+        CLR A
+        MOVC A,@A+DPTR
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        DJNZ R2,load_vector_loop
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        RET
+
+init_regs:
+        MOV R1,#0x5A
+        MOV R2,#0x12
+        MOV R3,#0x34
+        MOV R4,#0x56
+        MOV R5,#0x78
+        MOV R6,#0x9A
+        MOV R7,#0xBC
+        MOV B,#0xDE
+        MOV ?V0,#0xA5
+        MOV A,case_parity
+        ADD A,pair_parity
+        ANL A,#7
+        MOV DPTR,#psw_table
+        MOVC A,@A+DPTR
+        MOV PSW,A
+        INC case_parity
+        MOV A,#0x3C
+        RET
+
+psw_table:
+        DB 0xE4,0x64,0xE0,0x60,0x84,0x04,0x80,0x00
+
+fill_window:
+        MOV A,win_base
+        CLR C
+        SUBB A,#8
+        MOV DPL,A
+        MOV A,win_base+1
+        SUBB A,#0
+        MOV DPH,A
+        MOV R0,#0
+        MOV R1,#48
+fill_window_loop:
+        MOV A,R0
+        ADD A,#0x80
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R1,fill_window_loop
+        RET
+
+compute_addresses:
+        MOV A,win_base
+        ADD A,src_off
+        MOV addr_s,A
+        MOV A,win_base+1
+        ADDC A,#0
+        MOV addr_s+1,A
+        MOV A,win_base
+        ADD A,dst_off
+        MOV addr_d,A
+        MOV A,win_base+1
+        ADDC A,#0
+        MOV addr_d+1,A
+        RET
+
+write_pattern_xdata:
+        MOV A,win_base
+        ADD A,src_off
+        MOV DPL,A
+        MOV A,win_base+1
+        ADDC A,#0
+        MOV DPH,A
+        MOV R0,#cur
+        MOV R2,#8
+write_pattern_xdata_loop:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R2,write_pattern_xdata_loop
+        RET
+
+write_pattern_idata:
+        MOV R0,src_idata
+        MOV R1,#cur
+        MOV R2,#8
+write_pattern_idata_loop:
+        MOV A,@R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        DJNZ R2,write_pattern_idata_loop
+        RET
+
+run_xdata_xdata:
+        LCALL fill_window
+        LCALL write_pattern_xdata
+        LCALL compute_addresses
+        LCALL init_regs
+        MOV R0,#0x3C
+        MOV R4,addr_d
+        MOV R5,addr_d+1
+        MOV DPL,addr_s
+        MOV DPH,addr_s+1
+        MOV A,#8
+        MOV R2,#0x12
+        LCALL ?MOVE_LONG8_XDATA_XDATA
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL read_result
+        LCALL print_record
+        LCALL newline
+        RET
+
+run_xdata_idata:
+        LCALL fill_window
+        LCALL write_pattern_idata
+        LCALL compute_addresses
+        LCALL init_regs
+        MOV DPL,addr_d
+        MOV DPH,addr_d+1
+        MOV R0,src_idata
+        MOV A,#8
+        MOV R2,#0x12
+        LCALL ?MOVE_LONG8_XDATA_IDATA
+        MOV state+13,SP
+        LCALL capture_state
+        LCALL read_result
+        LCALL print_record
+        LCALL newline
+        RET
+
+read_result:
+        MOV A,addr_d
+        CLR C
+        SUBB A,#2
+        MOV DPL,A
+        MOV A,addr_d+1
+        SUBB A,#0
+        MOV DPH,A
+        MOV R0,#res
+        MOV R2,#12
+read_result_loop:
+        MOVX A,@DPTR
+        MOV @R0,A
+        INC DPTR
+        INC R0
+        DJNZ R2,read_result_loop
+        RET
+
+capture_state:
+        MOV state,A
+        MOV state+1,PSW
+        MOV state+2,R0
+        MOV state+3,R1
+        MOV state+4,R2
+        MOV state+5,R3
+        MOV state+6,R4
+        MOV state+7,R5
+        MOV state+8,R6
+        MOV state+9,R7
+        MOV state+10,B
+        MOV state+11,DPL
+        MOV state+12,DPH
+        MOV A,?V0
+        MOV state+14,A
+        RET
+
+print_record:
+        MOV R0,#res
+        MOV R2,#12
+print_res:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,print_res
+        MOV R0,#state
+        MOV R2,#15
+print_state:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,print_state
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+newline:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+vectors:
+#include "move_long8_vectors.inc"
+
+        END test_entry

@@ -1,0 +1,10 @@
+        NAME stub
+        PUBLIC ?FUNC_ENTER_XDATA
+        PUBLIC ?V0
+        RSEG STUB:CODE:ROOT(0)
+?FUNC_ENTER_XDATA:
+        RET
+        RSEG VDATA:DATA:ROOT(0)
+?V0:
+        DS 1
+        END

@@ -1,0 +1,160 @@
+        NAME long_addsub
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+        PUBLIC ?L_ADD
+        PUBLIC ?L_ADD_X
+        PUBLIC ?L_ADD_TO_X
+        PUBLIC ?L_SUB
+        PUBLIC ?L_SUB_X
+        PUBLIC ?L_SUB_FROM_X
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+?L_ADD:
+        CLR C
+        MOV A,@R0
+        ADDC A,@R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        MOV A,@R0
+        ADDC A,@R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        MOV A,@R0
+        ADDC A,@R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        MOV A,@R0
+        ADDC A,@R1
+        MOV @R0,A
+        RET
+
+?L_ADD_X:
+        CLR C
+        MOVX A,@DPTR
+        ADDC A,@R0
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        ADDC A,@R0
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        ADDC A,@R0
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        ADDC A,@R0
+        MOV @R0,A
+        RET
+
+?L_ADD_TO_X:
+        CLR C
+        MOVX A,@DPTR
+        ADDC A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        ADDC A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        ADDC A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        ADDC A,@R0
+        MOVX @DPTR,A
+        RET
+
+?L_SUB:
+        CLR C
+        MOV A,@R0
+        SUBB A,@R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        MOV A,@R0
+        SUBB A,@R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        MOV A,@R0
+        SUBB A,@R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        MOV A,@R0
+        SUBB A,@R1
+        MOV @R0,A
+        RET
+
+?L_SUB_X:
+        CLR C
+        MOVX A,@DPTR
+        XCH A,@R0
+        SUBB A,@R0
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        XCH A,@R0
+        SUBB A,@R0
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        XCH A,@R0
+        SUBB A,@R0
+        MOV @R0,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        XCH A,@R0
+        SUBB A,@R0
+        MOV @R0,A
+        RET
+
+?L_SUB_FROM_X:
+        CLR C
+        MOVX A,@DPTR
+        SUBB A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        MOVX A,@DPTR
+        SUBB A,@R0
+        MOVX @DPTR,A
+        RET
+
+        END

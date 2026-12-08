@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "values": [
+    {"name": "IDE protocol record", "group": "console", "value": "$$TOOL_BEGIN $$VERSION \"2\" <body> $$TOOL_END ", "source": "ref/run1.stdout (observed)"},
+    {"name": "IDE final line", "group": "console", "value": " $$TOOL_EXIT", "source": "ref/run1.stdout (observed)"},
+    {"name": "message type plain text", "group": "console", "value": 2, "source": "ref/run1.stdout (observed)"},
+    {"name": "message type error", "group": "console", "value": 11, "source": "failed run, ref/run1.stdout first attempt (observed)"},
+    {"name": "header wrap width", "group": "list files", "value": 79, "unit": "columns", "source": "ref/run1/List/AF.s51 header (observed)"},
+    {"name": "segment header text", "group": "list files", "value": "In  segment NAME, align 1, keep-with-next", "source": "function 0x873330"},
+    {"name": "thousands separator", "group": "list files", "value": " ", "source": "ref/run1.stdout \" 3 179 bytes of HUGECODE memory\""},
+    {"name": "int size", "group": "types", "value": 2, "unit": "bytes", "source": "predef.txt __INT_SIZE__"},
+    {"name": "long size", "group": "types", "value": 4, "unit": "bytes", "source": "predef.txt __LONG_SIZE__"},
+    {"name": "plain char signed", "group": "types", "value": false, "source": "predef.txt __CHAR_MIN__ 0"},
+    {"name": "default pointer memory", "group": "types", "value": "__xdata", "source": "predef.txt __DEF_PTR_MEM__"},
+    {"name": "generic pointer size", "group": "types", "value": 3, "unit": "bytes", "source": "iar_generic_ptr.s51"},
+    {"name": "generic tag xdata", "group": "types", "value": 0, "source": "iar_generic_ptr.s51"},
+    {"name": "generic tag idata", "group": "types", "value": 1, "source": "iar_generic_ptr.s51"},
+    {"name": "generic tag code", "group": "types", "value": 128, "source": "iar_generic_ptr.s51"},
+    {"name": "1-byte parameter registers", "group": "calling convention", "value": "R1,R2,R3,R4,R5 (first free)", "source": "ref/run1 AF.s51 afBuildMSGIncoming call"},
+    {"name": "2-byte parameter registers", "group": "calling convention", "value": "R3:R2 then R5:R4", "source": "ref/run1 AF.s51 afRegisterExtended"},
+    {"name": "generic pointer parameter", "group": "calling convention", "value": "R3:R2:R1 or 3 bytes on xstack", "source": "ref/run1 AF.s51 osal_memcpy call"},
+    {"name": "banked frame overhead", "group": "calling convention", "value": 8, "unit": "bytes + virtual registers", "source": "iar_stack_enter_leave.s51 ?BANKED_ENTER_XDATA"},
+    {"name": "near frame overhead", "group": "calling convention", "value": 7, "unit": "bytes + virtual registers", "source": "iar_stack_enter_leave.s51 ?FUNC_ENTER_XDATA"},
+    {"name": "virtual registers", "group": "calling convention", "value": 16, "source": "EW957A.tmp --nr_virtual_regs 16"},
+    {"name": "relay size", "group": "code", "value": 6, "unit": "bytes", "source": "ref/run1 AF.lst segment part sizes"},
+    {"name": "AF.c HUGECODE original", "group": "code", "value": 3179, "unit": "bytes", "source": "ref/run1.stdout"},
+    {"name": "string literal segment", "group": "data", "value": "XDATA_ROM_C", "estimated": true},
+    {"name": "object file writer", "group": "object file", "value": "a8051 assembly of the generated .s51 (native UBROF pending)", "estimated": true}
+  ]
+}

@@ -1,0 +1,745 @@
+        NAME xdata_stack_test
+
+; Differential harness for the first half of phase 2, group 6:
+;   ?ALLOC_XSTACK8, ?DEALLOC_XSTACK8, ?ADD_XSTACK_DISP0_8,
+;   ?XSTACK_DISP0_8 and ?XSTACK_DISP100_8..?XSTACK_DISP103_8,
+;   ?CALL_IND, ?PUSH_XSTACK_I(+ONE..FOUR), ?PUSH_XSTACK8_X(+ONE..FOUR),
+; and the LIFO allocation/push/deallocation sequence.
+;
+; The same object is linked once against the IAR CLib (reference) and once
+; against runtime/src/xdata_stack.s51 and runtime/src/move_long8.s51
+; (candidate).  Every vector executes exactly one call and prints, on one
+; line, a fixed 153 byte record:
+;   48 bytes around the new xdata frame (head window),
+;   48 bytes around the old ?XSP (tail window),
+;   A, PSW, R0-R7, B, DPL, DPH, SP, ?XSP low/high,
+;   ?VB, ?V0..?V15, ?CBANK, EA,
+;   8 bytes of IDATA below SP, 8 bytes around the IDATA push source,
+;   4 bytes observed by ?CALL_IND targets.
+; Bytes are printed as hex through xdata 0x7000; writing 1 to 0x7001 stops
+; the simulator.  Window bases and the IDATA source address come from the
+; vector, so no link-dependent address is ever printed.
+
+        EXTERN ?ALLOC_XSTACK8
+        EXTERN ?DEALLOC_XSTACK8
+        EXTERN ?ADD_XSTACK_DISP0_8
+        EXTERN ?XSTACK_DISP0_8
+        EXTERN ?XSTACK_DISP100_8
+        EXTERN ?XSTACK_DISP101_8
+        EXTERN ?XSTACK_DISP102_8
+        EXTERN ?XSTACK_DISP103_8
+        EXTERN ?CALL_IND
+        EXTERN ?PUSH_XSTACK_I
+        EXTERN ?PUSH_XSTACK_I_ONE
+        EXTERN ?PUSH_XSTACK_I_TWO
+        EXTERN ?PUSH_XSTACK_I_THREE
+        EXTERN ?PUSH_XSTACK_I_FOUR
+        EXTERN ?PUSH_XSTACK8_X
+        EXTERN ?PUSH_XSTACK8_X_ONE
+        EXTERN ?PUSH_XSTACK8_X_TWO
+        EXTERN ?PUSH_XSTACK8_X_THREE
+        EXTERN ?PUSH_XSTACK8_X_FOUR
+        EXTERN ?BDISPATCH
+        EXTERN ?BRET
+        EXTERN ?CBANK
+
+        PUBLIC test_entry
+        PUBLIC ?V0
+        PUBLIC ?VB
+        PUBLIC ?XSP
+        PUBLIC ?RESET_CODE_BANK
+        PUBLIC vectors
+        PUBLIC near_target
+        PUBLIC near_return
+        PUBLIC bank_relay
+        PUBLIC bank_relay_data
+        PUBLIC bank_target
+        PUBLIC bank_return
+
+; The module under test declares ?XSP, ?VB and ?V0 EXTERN.  Keep them in
+; DATA at 0x20 (outside the register banks and outside the IDATA stack).
+        RSEG VREG:DATA:NOROOT(0)
+?V0:    DS 16
+?VB:    DS 1
+?XSP:   DS 2
+?RESET_CODE_BANK: DS 1
+
+; Harness scratch: 0x40..0x7f.  The IDATA push source lives in 0x80..0xdf,
+; the stack starts at 0xe0 or above, so nothing collides.
+        RSEG TEST_I:IDATA:NOROOT(0)
+st_a:           DS 1
+st_psw:         DS 1
+st_r0:          DS 1
+st_r1:          DS 1
+st_r2:          DS 1
+st_r3:          DS 1
+st_r4:          DS 1
+st_r5:          DS 1
+st_r6:          DS 1
+st_r7:          DS 1
+st_b:           DS 1
+st_dpl:         DS 1
+st_dph:         DS 1
+st_sp:          DS 1
+st_xsp:         DS 2
+st_cbank:       DS 1
+st_ea:          DS 1
+st_stack:       DS 8
+st_src:         DS 8
+obs_a:          DS 1
+obs_dpl:        DS 1
+obs_dph:        DS 1
+obs_cbank:      DS 1
+vec_ptr:        DS 2
+remaining:      DS 2
+head_lo:        DS 1
+head_hi:        DS 1
+tail_lo:        DS 1
+tail_hi:        DS 1
+seed:           DS 1
+isrc:           DS 1
+nval:           DS 1
+caseval:        DS 1
+tmp:            DS 1
+tmp2:           DS 1
+cnt_lo:         DS 1
+cnt_hi:         DS 1
+srcl:           DS 1
+srch:           DS 1
+
+        RSEG TEST_X:XDATA:NOROOT(0)
+xanchor:        DS 1
+
+; Vector field offsets.  A vector is 27 bytes; the driver fills them and
+; substitutes the count placeholders below.
+CASE            EQU 0
+AVAL            EQU 1
+NVAL            EQU 2
+XSPL            EQU 3
+XSPH            EQU 4
+EAREG           EQU 5
+PSWI            EQU 6
+R0V             EQU 7
+R1V             EQU 8
+R2V             EQU 9
+R3V             EQU 10
+R4V             EQU 11
+R5V             EQU 12
+R6V             EQU 13
+R7V             EQU 14
+BV              EQU 15
+DPLL            EQU 16
+DPHH            EQU 17
+SPV             EQU 18
+ISRCV           EQU 19
+SEED            EQU 20
+HEADL           EQU 21
+HEADH           EQU 22
+TAILL           EQU 23
+TAILH           EQU 24
+CBANKV          EQU 25
+VBV             EQU 26
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x34
+        MOV PSW,#0
+        MOV vec_ptr,#LOW(vectors)
+        MOV vec_ptr+1,#HIGH(vectors)
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+main_loop:
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+        LCALL run_case
+        MOV A,vec_ptr
+        ADD A,#27
+        MOV vec_ptr,A
+        MOV A,vec_ptr+1
+        ADDC A,#0
+        MOV vec_ptr+1,A
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        SJMP main_loop
+main_done:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+; Read one vector byte.  A = offset (0..26), returns A = byte.
+get_vec:
+        MOV tmp2,A
+        PUSH DPL
+        PUSH DPH
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        MOV A,tmp2
+        MOVC A,@A+DPTR
+        POP DPH
+        POP DPL
+        RET
+
+; Set up everything except SP (SP changes only after prepare has returned,
+; so the return address of prepare itself stays on the harness stack).
+prepare:
+        MOV PSW,#0
+        MOV obs_a,#0xff
+        MOV obs_dpl,#0xff
+        MOV obs_dph,#0xff
+        MOV obs_cbank,#0xff
+        MOV A,#HEADL
+        LCALL get_vec
+        MOV head_lo,A
+        MOV A,#HEADH
+        LCALL get_vec
+        MOV head_hi,A
+        MOV A,#TAILL
+        LCALL get_vec
+        MOV tail_lo,A
+        MOV A,#TAILH
+        LCALL get_vec
+        MOV tail_hi,A
+        MOV A,#NVAL
+        LCALL get_vec
+        MOV nval,A
+        MOV A,#SEED
+        LCALL get_vec
+        MOV seed,A
+        MOV A,#ISRCV
+        LCALL get_vec
+        MOV isrc,A
+        MOV A,#CASE
+        LCALL get_vec
+        MOV caseval,A
+
+        MOV A,#XSPL
+        LCALL get_vec
+        MOV ?XSP,A
+        MOV A,#XSPH
+        LCALL get_vec
+        MOV ?XSP+1,A
+        MOV A,#VBV
+        LCALL get_vec
+        MOV ?VB,A
+        MOV A,#CBANKV
+        LCALL get_vec
+        MOV ?CBANK,A
+
+        MOV R0,#?V0
+        MOV R2,#16
+        MOV A,seed
+        MOV R1,A
+vreg_loop:
+        MOV A,R1
+        MOV @R0,A
+        INC R0
+        INC R1
+        DJNZ R2,vreg_loop
+
+; Fill IDATA 0x80..0xff with a vector-dependent pattern.  This makes the
+; IDATA push source, the stack guard below SP and every other high-IDATA
+; byte deterministic before the call.
+        MOV R0,#0x80
+        MOV R2,#128
+        MOV A,seed
+        ADD A,#0x3b
+        MOV R1,A
+fill_idata:
+        MOV A,R1
+        MOV @R0,A
+        ADD A,#0x1b
+        MOV R1,A
+        INC R0
+        DJNZ R2,fill_idata
+
+        MOV DPL,head_lo
+        MOV DPH,head_hi
+        MOV R0,#0
+        MOV R2,#48
+        MOV A,seed
+        MOV R1,A
+fill_head:
+        MOV A,R0
+        XRL A,R1
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R2,fill_head
+
+        MOV DPL,tail_lo
+        MOV DPH,tail_hi
+        MOV R0,#0
+        MOV R2,#48
+        MOV A,seed
+        ADD A,#0x55
+        MOV R1,A
+fill_tail:
+        MOV A,R0
+        XRL A,R1
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R2,fill_tail
+
+; Cases 13..17 push from xdata at the vector DPTR.
+        MOV A,caseval
+        CLR C
+        SUBB A,#13
+        JC no_xsource
+        MOV A,caseval
+        CLR C
+        SUBB A,#18
+        JNC no_xsource
+        LCALL fill_source_x
+no_xsource:
+
+        MOV A,#PSWI
+        LCALL get_vec
+        ANL A,#0x0f
+        MOV DPTR,#psw_table
+        MOVC A,@A+DPTR
+        MOV PSW,A
+
+        MOV A,#R0V
+        LCALL get_vec
+        MOV R0,A
+        MOV A,#R1V
+        LCALL get_vec
+        MOV R1,A
+        MOV A,#R2V
+        LCALL get_vec
+        MOV R2,A
+        MOV A,#R3V
+        LCALL get_vec
+        MOV R3,A
+        MOV A,#R4V
+        LCALL get_vec
+        MOV R4,A
+        MOV A,#R5V
+        LCALL get_vec
+        MOV R5,A
+        MOV A,#R6V
+        LCALL get_vec
+        MOV R6,A
+        MOV A,#R7V
+        LCALL get_vec
+        MOV R7,A
+        MOV A,#BV
+        LCALL get_vec
+        MOV B,A
+        MOV A,#DPLL
+        LCALL get_vec
+        MOV DPL,A
+        MOV A,#DPHH
+        LCALL get_vec
+        MOV DPH,A
+        MOV A,#EAREG
+        LCALL get_vec
+        JZ ea_clear
+        SETB 0xaf
+        SJMP ea_done
+ea_clear:
+        CLR 0xaf
+ea_done:
+        MOV A,#AVAL
+        LCALL get_vec
+        RET
+
+; Fill the xdata push source with a vector-dependent pattern.  The length
+; is NVAL bytes, with 0 meaning 256.
+fill_source_x:
+        MOV A,#DPLL
+        LCALL get_vec
+        MOV DPL,A
+        MOV A,#DPHH
+        LCALL get_vec
+        MOV DPH,A
+        MOV A,#NVAL
+        LCALL get_vec
+        MOV cnt_lo,A
+        MOV cnt_hi,#0
+        MOV A,cnt_lo
+        JNZ fs_have_count
+        MOV cnt_hi,#1
+fs_have_count:
+        MOV R0,#0
+        MOV A,seed
+        ADD A,#0x77
+        MOV R1,A
+fs_loop:
+        MOV A,R0
+        XRL A,R1
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        MOV A,cnt_lo
+        JNZ fs_dec_low
+        DEC cnt_hi
+fs_dec_low:
+        DEC cnt_lo
+        MOV A,cnt_lo
+        ORL A,cnt_hi
+        JNZ fs_loop
+        RET
+
+; A = vector AVAL, DPTR = vector DPL/DPH, R0-R7 untouched.
+call_setup:
+        MOV A,#AVAL
+        LCALL get_vec
+        MOV tmp,A
+        MOV A,#DPLL
+        LCALL get_vec
+        MOV DPL,A
+        MOV A,#DPHH
+        LCALL get_vec
+        MOV DPH,A
+        MOV A,tmp
+        RET
+
+run_case:
+        LCALL prepare
+        MOV A,#SPV
+        LCALL get_vec
+        MOV SP,A
+        MOV A,#CASE
+        LCALL get_vec
+        MOV tmp,A
+        RL A
+        MOV tmp2,A
+        MOV DPTR,#case_table
+        MOVC A,@A+DPTR
+        MOV tmp,A
+        MOV A,tmp2
+        INC A
+        MOVC A,@A+DPTR
+        MOV DPH,A
+        MOV A,tmp
+        MOV DPL,A
+        MOV A,#0
+        JMP @A+DPTR
+
+case_table:
+        DW do_alloc
+        DW do_dealloc
+        DW do_add
+        DW do_disp0
+        DW do_disp100
+        DW do_disp101
+        DW do_disp102
+        DW do_disp103
+        DW do_push_i
+        DW do_push_i_one
+        DW do_push_i_two
+        DW do_push_i_three
+        DW do_push_i_four
+        DW do_push_x
+        DW do_push_x_one
+        DW do_push_x_two
+        DW do_push_x_three
+        DW do_push_x_four
+        DW do_call_near
+        DW do_call_bank
+        DW do_sequence
+
+do_alloc:
+        LCALL call_setup
+        LCALL ?ALLOC_XSTACK8
+        LJMP finish
+do_dealloc:
+        LCALL call_setup
+        LCALL ?DEALLOC_XSTACK8
+        LJMP finish
+do_add:
+        LCALL call_setup
+        LCALL ?ADD_XSTACK_DISP0_8
+        LJMP finish
+do_disp0:
+        LCALL call_setup
+        LCALL ?XSTACK_DISP0_8
+        LJMP finish
+do_disp100:
+        LCALL call_setup
+        LCALL ?XSTACK_DISP100_8
+        LJMP finish
+do_disp101:
+        LCALL call_setup
+        LCALL ?XSTACK_DISP101_8
+        LJMP finish
+do_disp102:
+        LCALL call_setup
+        LCALL ?XSTACK_DISP102_8
+        LJMP finish
+do_disp103:
+        LCALL call_setup
+        LCALL ?XSTACK_DISP103_8
+        LJMP finish
+do_push_i:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK_I
+        LJMP finish
+do_push_i_one:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK_I_ONE
+        LJMP finish
+do_push_i_two:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK_I_TWO
+        LJMP finish
+do_push_i_three:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK_I_THREE
+        LJMP finish
+do_push_i_four:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK_I_FOUR
+        LJMP finish
+do_push_x:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK8_X
+        LJMP finish
+do_push_x_one:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK8_X_ONE
+        LJMP finish
+do_push_x_two:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK8_X_TWO
+        LJMP finish
+do_push_x_three:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK8_X_THREE
+        LJMP finish
+do_push_x_four:
+        LCALL call_setup
+        LCALL ?PUSH_XSTACK8_X_FOUR
+        LJMP finish
+
+do_call_near:
+        MOV DPTR,#near_target
+        LCALL ?CALL_IND
+near_return:
+        LJMP finish
+
+do_call_bank:
+        MOV DPTR,#bank_relay
+        LCALL ?CALL_IND
+bank_return:
+        LJMP finish
+
+; LIFO sequence: allocate n1, push two IDATA bytes, allocate n2, write one
+; byte, then deallocate 2, n2 and n1.  ?XSP must come back to its base.
+do_sequence:
+        MOV A,#NVAL
+        LCALL get_vec
+        ANL A,#0x0f
+        INC A
+        MOV tmp,A
+        MOV A,#AVAL
+        LCALL get_vec
+        SWAP A
+        ANL A,#0x0f
+        INC A
+        MOV tmp2,A
+        MOV A,tmp
+        CPL A
+        INC A
+        LCALL ?ALLOC_XSTACK8
+        LCALL ?PUSH_XSTACK_I_TWO
+        MOV A,tmp2
+        CPL A
+        INC A
+        LCALL ?ALLOC_XSTACK8
+        CLR A
+        LCALL ?XSTACK_DISP0_8
+        MOV A,seed
+        MOVX @DPTR,A
+        MOV A,#2
+        LCALL ?DEALLOC_XSTACK8
+        MOV A,tmp2
+        LCALL ?DEALLOC_XSTACK8
+        MOV A,tmp
+        LCALL ?DEALLOC_XSTACK8
+        LJMP finish
+
+finish:
+        LCALL capture_state
+        LCALL print_record
+        MOV SP,#0x36
+        RET
+
+capture_state:
+        MOV st_a,A
+        MOV st_psw,PSW
+        MOV st_r0,R0
+        MOV st_r1,R1
+        MOV st_r2,R2
+        MOV st_r3,R3
+        MOV st_r4,R4
+        MOV st_r5,R5
+        MOV st_r6,R6
+        MOV st_r7,R7
+        MOV st_b,B
+        MOV st_dpl,DPL
+        MOV st_dph,DPH
+        MOV A,SP
+        CLR C
+        SUBB A,#2
+        MOV st_sp,A
+        MOV PSW,#0
+        MOV st_xsp,?XSP
+        MOV st_xsp+1,?XSP+1
+        MOV st_cbank,?CBANK
+        CLR A
+        MOV C,0xaf
+        RLC A
+        MOV st_ea,A
+
+        MOV A,st_sp
+        CLR C
+        SUBB A,#8
+        MOV R0,A
+        MOV R1,#st_stack
+        MOV R2,#8
+cap_stack:
+        MOV A,@R0
+        MOV @R1,A
+        INC R0
+        INC R1
+        DJNZ R2,cap_stack
+
+        MOV A,isrc
+        CLR C
+        SUBB A,#4
+        MOV R0,A
+        MOV R1,#st_src
+        MOV R2,#8
+cap_src:
+        MOV A,@R0
+        MOV @R1,A
+        INC R0
+        INC R1
+        DJNZ R2,cap_src
+        RET
+
+print_record:
+        MOV R0,head_lo
+        MOV R1,head_hi
+        MOV R2,#48
+        LCALL print_xwindow
+
+        MOV R0,tail_lo
+        MOV R1,tail_hi
+        MOV R2,#48
+        LCALL print_xwindow
+
+        MOV R0,#st_a
+        MOV R2,#16
+        LCALL print_bytes
+        MOV A,?VB
+        LCALL print_hex_byte
+        MOV R0,#?V0
+        MOV R2,#16
+        LCALL print_bytes
+        MOV A,st_cbank
+        LCALL print_hex_byte
+        MOV A,st_ea
+        LCALL print_hex_byte
+        MOV R0,#st_stack
+        MOV R2,#8
+        LCALL print_bytes
+        MOV R0,#st_src
+        MOV R2,#8
+        LCALL print_bytes
+        MOV R0,#obs_a
+        MOV R2,#4
+        LCALL print_bytes
+
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        RET
+
+print_xwindow:
+        MOV DPL,R0
+        MOV DPH,R1
+        MOVX A,@DPTR
+        MOV tmp,A
+        INC R0
+        MOV A,R0
+        JNZ print_xwindow_no_hi
+        INC R1
+print_xwindow_no_hi:
+        MOV A,tmp
+        LCALL print_hex_byte
+        DJNZ R2,print_xwindow
+        RET
+
+print_bytes:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,print_bytes
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0f
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0f
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+psw_table:
+        DB 0xE4,0x64,0xE0,0x60,0x84,0x04,0x80,0x00
+        DB 0xEC,0x6C,0xE8,0x68,0xF4,0x74,0xFC,0x7C
+
+near_target:
+        MOV obs_a,A
+        MOV obs_dpl,DPL
+        MOV obs_dph,DPH
+        MOV obs_cbank,?CBANK
+        RET
+
+bank_relay:
+        LCALL ?BDISPATCH
+bank_relay_data:
+        DC24 bank_target
+
+bank_target:
+        MOV obs_a,A
+        MOV obs_dpl,DPL
+        MOV obs_dph,DPH
+        MOV obs_cbank,?CBANK
+        LJMP ?BRET
+
+vectors:
+#include "xdata_stack_vectors.inc"
+
+        END test_entry

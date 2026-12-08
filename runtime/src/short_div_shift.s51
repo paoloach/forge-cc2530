@@ -1,0 +1,231 @@
+        NAME short_div_shift
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+        PUBLIC ?S_DIV_MOD
+        PUBLIC ?US_DIV_MOD
+        PUBLIC ?S_SHL
+        PUBLIC ?US_SHR
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+; Signed 16-bit division and remainder.
+; Input:  R0:R1 dividend (low:high), R2:R3 divisor (low:high).
+; Output: R0:R1 quotient, R2:R3 remainder.  The quotient is truncated toward
+; zero and the remainder carries the sign of the dividend.
+;
+; The helper below handles the sign combinations.  The entry point is placed
+; after the helpers so the branch layout stays compact; when both operands are
+; non-negative it falls through into the unsigned entry point.
+
+sd_both_negative:
+        CLR C
+        CLR A
+        SUBB A,R0
+        MOV R0,A
+        CLR A
+        SUBB A,R1
+        MOV R1,A
+        LCALL ?US_DIV_MOD
+        SJMP sd_negate_remainder_fast
+
+sd_negative_divisor:
+        CLR C
+        CLR A
+        SUBB A,R2
+        MOV R2,A
+        CLR A
+        SUBB A,R3
+        MOV R3,A
+        MOV A,R1
+        JB ACC.7,sd_both_negative
+        LCALL ?US_DIV_MOD
+        CLR A
+        SUBB A,R0
+        MOV R0,A
+        CLR A
+        SUBB A,R1
+        MOV R1,A
+        RET
+
+sd_negative_dividend:
+        CLR C
+        CLR A
+        SUBB A,R0
+        MOV R0,A
+        CLR A
+        SUBB A,R1
+        MOV R1,A
+        LCALL ?US_DIV_MOD
+        CLR A
+        SUBB A,R0
+        MOV R0,A
+        CLR A
+        SUBB A,R1
+        MOV R1,A
+
+sd_negate_remainder:
+        CLR C
+sd_negate_remainder_fast:
+        CLR A
+        SUBB A,R2
+        MOV R2,A
+        CLR A
+        SUBB A,R3
+        MOV R3,A
+        RET
+
+?S_DIV_MOD:
+        MOV A,R3
+        JB ACC.7,sd_negative_divisor
+        MOV A,R1
+        JB ACC.7,sd_negative_dividend
+
+; Unsigned 16-bit division and remainder.
+; Input:  R0:R1 dividend, R2:R3 divisor.  Output: R0:R1 quotient, R2:R3
+; remainder.  A divisor of zero does not trap: the byte-sized case returns the
+; dividend as quotient and zero as remainder, while the wider cases run their
+; restoring loop with a zero divisor and return a deterministic, meaningless
+; pair that overwrites the operands.
+?US_DIV_MOD:
+        CJNE R1,#0x00,us_div_wide_dividend
+        CJNE R3,#0x00,us_div_small_dividend
+        MOV A,R0
+        MOV B,R2
+        DIV AB
+        MOV R0,A
+        MOV R2,B
+        RET
+
+us_div_small_dividend:
+        CLR A
+        MOV R3,A
+        XCH A,R0
+        MOV R2,A
+        RET
+
+us_div_wide_dividend:
+        MOV A,R3
+        JNZ us_div_wide_divisor
+        MOV R3,#0x10
+us_div_byte_loop:
+        XCH A,R0
+        RLC A
+        XCH A,R0
+        XCH A,R1
+        RLC A
+        XCH A,R1
+        RLC A
+        JNC us_div_byte_no_overflow
+        CLR C
+        SUBB A,R2
+        CLR C
+        DJNZ R3,us_div_byte_loop
+        SJMP us_div_byte_finish
+us_div_byte_no_overflow:
+        SUBB A,R2
+        JNC us_div_byte_keep
+        ADD A,R2
+us_div_byte_keep:
+        DJNZ R3,us_div_byte_loop
+us_div_byte_finish:
+        XCH A,R0
+        RLC A
+        CPL A
+        XCH A,R0
+        XCH A,R1
+        RLC A
+        CPL A
+        XCH A,R1
+        MOV R2,A
+        RET
+
+us_div_wide_divisor:
+        MOV B,#0x08
+        CLR A
+us_div_wide_loop:
+        XCH A,R0
+        RLC A
+        XCH A,R0
+        XCH A,R1
+        RLC A
+        XCH A,R1
+        RLC A
+        XCH A,R1
+        SUBB A,R2
+        XCH A,R1
+        SUBB A,R3
+        JNC us_div_wide_keep
+        XCH A,R1
+        ADD A,R2
+        XCH A,R1
+        ADDC A,R3
+us_div_wide_keep:
+        DJNZ B,us_div_wide_loop
+        MOV R3,A
+        XCH A,R0
+        RLC A
+        CPL A
+        XCH A,R0
+        CLR A
+        XCH A,R1
+        MOV R2,A
+        RET
+
+; Unsigned 16-bit right shift.
+; Input:  A = count, R0 -> value in IDATA (low byte first).  The value is
+; shifted in place; R0 is preserved.  A count of zero does nothing.
+?US_SHR:
+        JZ us_shr_done
+us_shr_loop:
+        INC R0
+        XCH A,@R0
+        CLR C
+        RRC A
+        XCH A,@R0
+        DEC R0
+        XCH A,@R0
+        RRC A
+        XCH A,@R0
+        DJNZ ACC,us_shr_loop
+us_shr_done:
+        RET
+
+; Signed 16-bit left shift.
+; Input:  A = count, R0 -> value in IDATA (low byte first).  The value is
+; shifted in place; R0 is preserved.  A count of zero does nothing.
+?S_SHL:
+        JNZ shl_body
+        RET
+
+; Rewind entry used internally by the original module: the value starts at
+; R0-1 instead of R0.  Kept because it is part of the same code block.
+shl_rewind:
+        JZ shl_done
+shl_rewind_step:
+        DEC R0
+shl_body:
+        XCH A,@R0
+        CLR C
+        RLC A
+        XCH A,@R0
+        INC R0
+        XCH A,@R0
+        RLC A
+        XCH A,@R0
+        DJNZ ACC,shl_rewind_step
+        DEC R0
+shl_done:
+        RET
+
+        END

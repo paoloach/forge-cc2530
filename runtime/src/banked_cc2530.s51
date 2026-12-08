@@ -1,0 +1,238 @@
+        NAME banked_cc2530
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+        EXTERN ?CBANK
+        EXTERN ?RESET_CODE_BANK
+        EXTERN ?XSP
+        EXTERN ?VB
+        EXTERN ?V0
+
+        REQUIRE ?RESET_CODE_BANK
+
+        PUBLIC ?BCALL
+        PUBLIC ?BRET
+        PUBLIC ?BDISPATCH
+        PUBLIC ?BANKED_ENTER_XDATA
+        PUBLIC ?BANKED_LEAVE_XDATA
+
+; The three call helpers below run in the root bank and only touch the code
+; bank register ?CBANK (CC2530 FMAP, absolute address given by the linker) and
+; the stack. No masking is applied to the bank value: the caller passes the
+; page byte exactly as the linker computed it.
+        RSEG CSTART:CODE:NOROOT(0)
+
+; Call a banked function from code that already knows its page.
+; Input:  A = page (bank) of the callee, DPTR = 16-bit address inside that bank.
+; The bank of the caller is pushed, the new bank is selected and the routine
+; jumps (it does not call), so the callee sees a three byte return context:
+; the saved bank on top of the 16-bit return address. The callee leaves with
+; ?BRET, which restores the bank and returns.
+; Output: A = 0, DPTR unchanged.
+?BCALL:
+        PUSH ?CBANK
+        MOV ?CBANK,A
+        CLR A
+        JMP @A+DPTR
+
+; Return from a banked function. Entered by a jump, never by a call: the bank
+; pushed by ?BCALL or ?BDISPATCH is on top of the return address.
+?BRET:
+        POP ?CBANK
+        RET
+
+; Enter a banked function through a relay. The relay is
+;       LCALL ?BDISPATCH
+;       DC24  <24-bit address of the callee: low, high, page>
+; so the return address of the LCALL points at those three bytes. They become
+; the return context of the callee: the current bank is pushed first, then the
+; low and high address bytes, and the page byte is written to ?CBANK. The RET
+; at the end jumps into the callee with the saved bank on top of the caller's
+; 16-bit return address, exactly as for ?BCALL.
+; Output: A = page byte, DPTR = address of the relay data.
+?BDISPATCH:
+        POP DPH
+        POP DPL
+        PUSH ?CBANK
+        CLR A
+        MOVC A,@A+DPTR
+        PUSH ACC
+        MOV A,#1
+        MOVC A,@A+DPTR
+        PUSH ACC
+        MOV A,#2
+        MOVC A,@A+DPTR
+        MOV ?CBANK,A
+        RET
+
+; Frame handling of a banked function with the xdata reentrant calling
+; convention. The frame lives on the xdata stack, whose top is ?XSP; it grows
+; towards low addresses, so the caller passes the frame size as a negative
+; byte in A.
+;
+; Frame layout, from the new ?XSP upwards (nv = number of virtual registers the
+; function uses, and the size passed by the caller is 8 + nv):
+;   [0]        R6 of the caller
+;   [1]        ?VB
+;   [2..]      ?V0 .. ?V(nv-1)
+;   [2+nv]     R7 of the caller
+;   [3+nv]     return address low byte of the banked function
+;   [4+nv]     return address high byte
+;   [5+nv]     bank of the caller
+;   [6+nv]     two filler bytes, consumed as DPTR by ?BANKED_LEAVE_XDATA
+;
+; The three byte return context (bank, high, low) is moved from the idata
+; stack into the frame and removed from the stack: the routine returns to the
+; instruction after the LCALL with SP five bytes below its entry value, so the
+; body runs with a stack that no longer holds the banked return context. The
+; idata stack is only used for the return address of this routine and for the
+; two pushed bytes of the caller's DPTR, which is not restored: DPTR is
+; clobbered and ends up pointing just above the frame.
+;
+; Bit 0xAF (IE.7, global interrupt enable) guards the ?XSP update: the update
+; is a critical section, so the bit is cleared and restored when it was set.
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+?BANKED_ENTER_XDATA:
+        ADD A,?XSP
+        XCH A,DPL
+        PUSH ACC
+        MOV A,?XSP+1
+        ADDC A,#0xFF
+        XCH A,DPH
+        PUSH ACC
+        MOV A,?XSP
+        CLR C
+        SUBB A,DPL
+        ADD A,#0xF8
+        JBC 0xAF,enter_frame_ea
+enter_frame_store:
+        MOV ?XSP+1,DPH
+        MOV ?XSP,DPL
+        SJMP enter_frame_save
+enter_frame_ea:
+        MOV ?XSP+1,DPH
+        MOV ?XSP,DPL
+        SETB 0xAF
+enter_frame_save:
+        XCH A,R6
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?VB
+        MOVX @DPTR,A
+        INC DPTR
+        MOV R0,#?V0
+enter_vreg_loop:
+        MOV A,@R0
+        INC R0
+        MOVX @DPTR,A
+        INC DPTR
+        DJNZ R6,enter_vreg_loop
+        MOV A,R7
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,SP
+        ADD A,#0xFA
+        MOV R0,A
+        MOV A,@R0
+        INC R0
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,@R0
+        INC R0
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,@R0
+        INC R0
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        INC R0
+        MOV A,@R0
+        INC R0
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,@R0
+        INC R0
+        MOVX @DPTR,A
+        INC DPTR
+        DEC SP
+        DEC SP
+        POP ACC
+        MOV R6,A
+        POP ACC
+        MOV R0,A
+        DEC SP
+        DEC SP
+        DEC SP
+        MOV A,R0
+        PUSH ACC
+        MOV A,R6
+        PUSH ACC
+        RET
+
+; Leave a banked frame: the mirror image of ?BANKED_ENTER_XDATA. The caller
+; sets R7 to the number of virtual registers to restore and jumps here.
+; The frame is read back into R6, ?VB, ?V0..?V(nv-1) and R7, the five bytes
+; that follow them are pushed on the idata stack (return low, return high,
+; bank, two filler bytes), ?XSP is moved back above the frame and the routine
+; jumps to ?BRET, which pops the bank and returns to the caller of the banked
+; function. The two filler bytes end up in DPTR.
+?BANKED_LEAVE_XDATA:
+        MOV DPH,?XSP+1
+        MOV DPL,?XSP
+        MOVX A,@DPTR
+        INC DPTR
+        MOV R6,A
+        MOVX A,@DPTR
+        INC DPTR
+        MOV ?VB,A
+        MOV R0,#?V0
+leave_vreg_loop:
+        MOVX A,@DPTR
+        INC DPTR
+        MOV @R0,A
+        INC R0
+        DJNZ R7,leave_vreg_loop
+        MOVX A,@DPTR
+        INC DPTR
+        MOV R7,A
+        MOVX A,@DPTR
+        INC DPTR
+        PUSH ACC
+        MOVX A,@DPTR
+        INC DPTR
+        PUSH ACC
+        MOVX A,@DPTR
+        INC DPTR
+        PUSH ACC
+        MOVX A,@DPTR
+        INC DPTR
+        PUSH ACC
+        MOVX A,@DPTR
+        INC DPTR
+        PUSH ACC
+        JBC 0xAF,leave_frame_ea
+        MOV ?XSP,DPL
+        MOV ?XSP+1,DPH
+        SJMP leave_return
+leave_frame_ea:
+        MOV ?XSP,DPL
+        MOV ?XSP+1,DPH
+        SETB 0xAF
+leave_return:
+        POP DPH
+        POP DPL
+        LJMP ?BRET
+
+        END

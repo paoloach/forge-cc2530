@@ -1,0 +1,5 @@
+        NAME boot
+        EXTERN main
+        RSEG BOOT:CODE:ROOT(0)
+        LJMP main
+        END

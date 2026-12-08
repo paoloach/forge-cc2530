@@ -1,0 +1,9 @@
+// ICC8051-DEBUG-FILE 6578616d706c652e63
+        NAME testc
+        RSEG TEST:CODE:ROOT(0)
+start:
+// ICC8051-DEBUG-LINE 3
+        NOP
+// ICC8051-DEBUG-LINE 4
+        MOV A,#1
+        END

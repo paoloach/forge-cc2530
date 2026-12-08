@@ -1,0 +1,106 @@
+        NAME xload_xstore
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+        PUBLIC ?XLOAD_R0123
+        PUBLIC ?XLOAD_R2345
+        PUBLIC ?XSTORE_R0123
+        PUBLIC ?XSTORE_R2345
+        PUBLIC ?C_GPTR_LOAD
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+; Load four bytes from XDATA at DPTR into R0..R3, least significant first.
+?XLOAD_R0123:
+        MOVX A,@DPTR
+        MOV R0,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R1,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R2,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R3,A
+        RET
+
+; Load four bytes from XDATA at DPTR into R2..R5, least significant first.
+?XLOAD_R2345:
+        MOVX A,@DPTR
+        MOV R2,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R3,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R4,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV R5,A
+        RET
+
+; Store R0..R3 to XDATA at DPTR, least significant first.
+?XSTORE_R0123:
+        MOV A,R0
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R1
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R2
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R3
+        MOVX @DPTR,A
+        RET
+
+; Store R2..R5 to XDATA at DPTR, least significant first.
+?XSTORE_R2345:
+        MOV A,R2
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R3
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R4
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R5
+        MOVX @DPTR,A
+        RET
+
+; Read one byte through a three byte generic pointer: R1 low, R2 high,
+; R3 memory class (1 = IDATA, 0 = XDATA, anything else = CODE). DPTR is
+; saved and restored, so the caller's value survives.
+?C_GPTR_LOAD:
+        CJNE R3,#1,gptr_out_of_data
+        MOV A,@R1
+        RET
+gptr_out_of_data:
+        PUSH DPL
+        PUSH DPH
+        MOV DPL,R1
+        MOV DPH,R2
+        CJNE R3,#0,gptr_from_code
+        MOVX A,@DPTR
+        SJMP gptr_loaded
+gptr_from_code:
+        CLR A
+        MOVC A,@A+DPTR
+gptr_loaded:
+        POP DPH
+        POP DPL
+        RET
+
+        END

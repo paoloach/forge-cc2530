@@ -1,0 +1,213 @@
+        NAME switch_dispatch_c_test
+
+        EXTERN c_singles
+        EXTERN c_ranges
+        EXTERN c_mixed
+        EXTERN c_fallthrough
+        EXTERN c_uint
+        EXTERN uc_sel
+        EXTERN ui_sel
+        EXTERN out
+        EXTERN ?V0
+
+        PUBLIC test_entry
+        PUBLIC main
+
+        RSEG TEST_I:IDATA:NOROOT(0)
+sel16:          DS 2
+rec:            DS 24
+vec_ptr:        DS 2
+remaining:      DS 2
+func_id:        DS 1
+ret_lo:         DS 1
+ret_hi:         DS 1
+
+CAPTURE MACRO
+        MOV rec+9,A
+        MOV rec+10,PSW
+        MOV rec+11,R0
+        MOV rec+12,R1
+        MOV rec+13,R2
+        MOV rec+14,R3
+        MOV rec+15,R4
+        MOV rec+16,R5
+        MOV rec+17,R6
+        MOV rec+18,R7
+        MOV rec+19,B
+        MOV rec+20,DPL
+        MOV rec+21,DPH
+        MOV rec+22,SP
+        MOV A,?V0
+        MOV rec+23,A
+        ENDM
+
+RECORD MACRO
+        CAPTURE
+        MOV rec+0,func_id
+        MOV rec+1,sel16
+        MOV rec+2,sel16+1
+        MOV rec+3,ret_lo
+        MOV rec+4,ret_hi
+        MOV DPTR,#out
+        MOVX A,@DPTR
+        MOV rec+5,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV rec+6,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV rec+7,A
+        INC DPTR
+        MOVX A,@DPTR
+        MOV rec+8,A
+        LCALL emit
+        ENDM
+
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x2F
+        MOV DPTR,#vectors
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+        MOV A,remaining
+        ORL A,remaining+1
+        JNZ c_start
+        LJMP c_done
+c_start:
+c_loop:
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        CLR A
+        MOVC A,@A+DPTR
+        MOV sel16,A
+        INC DPTR
+        CLR A
+        MOVC A,@A+DPTR
+        MOV sel16+1,A
+        INC DPTR
+        MOV vec_ptr,DPL
+        MOV vec_ptr+1,DPH
+
+        MOV DPTR,#uc_sel
+        MOV A,sel16
+        MOVX @DPTR,A
+        MOV DPTR,#ui_sel
+        MOV A,sel16
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,sel16+1
+        MOVX @DPTR,A
+
+        MOV func_id,#0
+        LCALL c_clear
+        LCALL c_singles
+        MOV ret_lo,R1
+        MOV ret_hi,#0
+        RECORD
+
+        MOV func_id,#1
+        LCALL c_clear
+        LCALL c_ranges
+        MOV ret_lo,R1
+        MOV ret_hi,#0
+        RECORD
+
+        MOV func_id,#2
+        LCALL c_clear
+        LCALL c_mixed
+        MOV ret_lo,R1
+        MOV ret_hi,#0
+        RECORD
+
+        MOV func_id,#3
+        LCALL c_clear
+        LCALL c_fallthrough
+        MOV ret_lo,R1
+        MOV ret_hi,#0
+        RECORD
+
+        MOV func_id,#4
+        LCALL c_clear
+        LCALL c_uint
+        MOV ret_lo,R2
+        MOV ret_hi,R3
+        RECORD
+
+        LJMP c_next
+
+c_clear:
+        MOV DPTR,#out
+        CLR A
+        MOVX @DPTR,A
+        INC DPTR
+        MOVX @DPTR,A
+        INC DPTR
+        MOVX @DPTR,A
+        INC DPTR
+        MOVX @DPTR,A
+        RET
+
+c_next:
+        MOV A,remaining
+        JNZ c_dec_lo
+        DEC remaining+1
+c_dec_lo:
+        DEC remaining
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ c_finish
+        LJMP c_loop
+c_finish:
+c_done:
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+c_stop:
+        SJMP c_stop
+
+main:
+        SJMP main
+
+emit:
+        MOV R0,#rec
+        MOV R2,#24
+emit_loop:
+        MOV A,@R0
+        LCALL print_hex_byte
+        INC R0
+        DJNZ R2,emit_loop
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0F
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0F
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+vectors:
+#include "switch_dispatch_c_vectors.inc"
+
+        END test_entry

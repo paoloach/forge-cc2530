@@ -1,0 +1,21 @@
+        NAME switch_dispatch_c_stubs
+
+        PUBLIC ?V0
+        PUBLIC __INIT_XDATA_Z
+        PUBLIC ?FUNC_ENTER_XDATA
+        PUBLIC ?FUNC_LEAVE_XDATA
+
+        RSEG VREG:DATA:NOROOT(0)
+?V0:    DS 1
+
+        RSEG XDATA_Z:XDATA:NOROOT(0)
+__INIT_XDATA_Z:
+        DS 1
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+?FUNC_ENTER_XDATA:
+        RET
+?FUNC_LEAVE_XDATA:
+        RET
+
+        END

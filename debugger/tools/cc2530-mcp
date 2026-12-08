@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CHECKOUT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+
+fail() {
+    printf 'cc2530-mcp: %s\n' "$*" >&2
+    exit 1
+}
+
+source_path=${BASH_SOURCE[0]}
+while [[ -L $source_path ]]; do
+    source_dir=$(cd -P -- "$(dirname -- "$source_path")" && pwd)
+    source_path=$(readlink "$source_path")
+    [[ $source_path = /* ]] || source_path=$source_dir/$source_path
+done
+script_dir=$(cd -P -- "$(dirname -- "$source_path")" && pwd)
+
+project_root=
+if [[ -n ${CC2530_MCP_PROJECT:-} ]]; then
+    project_root=$CC2530_MCP_PROJECT
+else
+    for candidate in "$script_dir/.." "$script_dir" "$CHECKOUT"; do
+        if [[ -f $candidate/tools/mcp_cc2530.py && -f $candidate/tools/cc2530_probe.c ]]; then
+            project_root=$candidate
+            break
+        fi
+    done
+fi
+[[ -n $project_root ]] || fail 'impossibile individuare il progetto; imposta CC2530_MCP_PROJECT'
+[[ -d $project_root ]] || fail "directory progetto inesistente: $project_root"
+project_root=$(cd -P -- "$project_root" && pwd)
+tools_dir=$project_root/tools
+server=$tools_dir/mcp_cc2530.py
+python=$project_root/.venv-mcp/bin/python
+source=$tools_dir/cc2530_probe.c
+header=$tools_dir/cc2530_probe.h
+
+[[ -f $server ]] || fail "server MCP mancante: $server"
+[[ -x $python ]] || fail "Python del virtualenv non eseguibile: $python"
+[[ -f $source ]] || fail "sorgente della sonda mancante: $source"
+[[ -f $header ]] || fail "header della sonda mancante: $header"
+
+if [[ -n ${XDG_CACHE_HOME:-} ]]; then
+    [[ $XDG_CACHE_HOME = /* ]] || fail 'XDG_CACHE_HOME deve essere un percorso assoluto'
+    cache_dir=$XDG_CACHE_HOME/cc2530-mcp
+elif [[ -n ${HOME:-} ]]; then
+    cache_dir=$HOME/.cache/cc2530-mcp
+else
+    fail 'HOME e XDG_CACHE_HOME non sono impostati'
+fi
+mkdir -p -- "$cache_dir" || fail "impossibile creare la cache: $cache_dir"
+cache_dir=$(cd -P -- "$cache_dir" && pwd)
+library=$cache_dir/libcc2530_probe.so
+
+command -v flock >/dev/null 2>&1 || fail 'comando flock mancante, necessario per il lock della build'
+
+needs_build() {
+    [[ ! -s $library || $source -nt $library || $header -nt $library ]]
+}
+
+build_library() (
+    exec 9>"$cache_dir/build.lock"
+    flock -x 9 || fail "impossibile acquisire il lock: $cache_dir/build.lock"
+    needs_build || exit 0
+
+    cc_command=${CC:-cc}
+    pkg_config_command=${PKG_CONFIG:-pkg-config}
+    command -v "$cc_command" >/dev/null 2>&1 || \
+        fail "compilatore C non trovato: $cc_command (imposta CC o installa un compilatore)"
+    command -v "$pkg_config_command" >/dev/null 2>&1 || \
+        fail "pkg-config non trovato: $pkg_config_command (imposta PKG_CONFIG o installalo)"
+    cc_bin=$(command -v "$cc_command")
+    pkg_config_bin=$(command -v "$pkg_config_command")
+    "$pkg_config_bin" --exists libusb-1.0 || \
+        fail 'libusb-1.0 non trovata tramite pkg-config; installa i file di sviluppo di libusb'
+
+    cflags=$("$pkg_config_bin" --cflags libusb-1.0) || fail 'pkg-config --cflags libusb-1.0 fallito'
+    libs=$("$pkg_config_bin" --libs libusb-1.0) || fail 'pkg-config --libs libusb-1.0 fallito'
+    read -r -a usb_cflags <<< "$cflags"
+    read -r -a usb_libs <<< "$libs"
+
+    temporary=$(mktemp "$cache_dir/.libcc2530_probe.so.XXXXXX") || \
+        fail "impossibile creare un file temporaneo in $cache_dir"
+    trap 'rm -f -- "$temporary"' EXIT
+    if ! "$cc_bin" -std=c11 -Wall -Wextra -Werror -fPIC -shared -O2 \
+            "${usb_cflags[@]}" -o "$temporary" "$source" "${usb_libs[@]}"; then
+        fail 'compilazione di libcc2530_probe.so fallita; la libreria precedente resta invariata'
+    fi
+    chmod 755 "$temporary"
+    mv -f -- "$temporary" "$library"
+    trap - EXIT
+    printf 'cc2530-mcp: libreria aggiornata: %s\n' "$library" >&2
+)
+
+build_library
+server_args=("$@")
+has_library=false
+for argument in "$@"; do
+    case $argument in
+        --library|--library=*) has_library=true; break ;;
+    esac
+done
+$has_library || server_args+=(--library "$library")
+exec "$python" "$server" "${server_args[@]}"

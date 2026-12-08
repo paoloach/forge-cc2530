@@ -1,0 +1,40 @@
+CC8051Compiler License
+(based on the MIT License, with a commercial use notification condition)
+
+Copyright (c) 2026 Paolo Achdjian
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+1. The above copyright notice and this permission notice shall be included in
+   all copies or substantial portions of the Software.
+
+2. Commercial use is permitted free of charge, provided that whoever makes
+   that use notifies the copyright holder within 30 days of its start, by
+   opening an issue in the Software's official repository or through any other
+   contact published there. No reply or approval is required.
+
+   "Commercial use" means any use of the Software, or of a modified version or
+   a part of it, by or for a business or in the course of a paid activity,
+   including using its tools to develop or build a product or service, and
+   distributing a product that contains code from the Software (for example
+   firmware linked with its runtime library).
+
+   Use for private, personal, study or hobby purposes requires no
+   notification.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+This license covers only the work of the copyright holder. It grants no rights
+on third-party software, such as the Texas Instruments Z-Stack SDK or the IAR
+Systems tools, which are not part of the Software.

@@ -1,0 +1,706 @@
+        NAME string_test
+
+; Differential harness for the four C string routines of the runtime
+; (memset, strcpy, strcat, strlen), linked once against the IAR CLib
+; (reference) and once against runtime/src/string.c plus the free runtime
+; library (candidate).
+;
+; Every vector executes exactly one call.  Before the call the harness sets
+; a full deterministic machine state (A is not an input; R0-R7, B, DPTR,
+; PSW bank/flags, EA, ?VB, ?V0..?V15, ?XSP and SP come from the vector) and
+; a deterministic XDATA image: the destination window (600 bytes from
+; dst-8) and the source window (600 bytes from src-8) are filled with a
+; vector dependent pattern, then the initial strings are written.
+;
+; After the call it prints one fixed 1242 byte record on a single line:
+;   destination window 600 bytes, source window 600 bytes,
+;   A, PSW, R0-R7, B, DPL, DPH, SP, ?XSP low/high, ?VB, ?V0..?V15, EA,
+;   8 IDATA bytes below SP.
+; Output goes through XDATA 0x7000; writing 1 to 0x7001 stops the
+; simulator.  The 8 IDATA bytes above SP are deliberately not printed:
+; they hold link dependent return context and would differ between the two
+; images for reasons unrelated to the string routines.  The 8 bytes below
+; SP are the filled, link independent stack guard.
+
+        EXTERN memset
+        EXTERN strcpy
+        EXTERN strcat
+        EXTERN strlen
+        EXTERN ?BDISPATCH
+        EXTERN ?PUSH_XSTACK_I_TWO
+        EXTERN ?DEALLOC_XSTACK8
+
+        PUBLIC test_entry
+        PUBLIC ?V0
+        PUBLIC ?V1
+        PUBLIC ?V2
+        PUBLIC ?V3
+        PUBLIC ?V4
+        PUBLIC ?V5
+        PUBLIC ?V6
+        PUBLIC ?V7
+        PUBLIC ?V8
+        PUBLIC ?V9
+        PUBLIC ?V10
+        PUBLIC ?V11
+        PUBLIC ?V12
+        PUBLIC ?V13
+        PUBLIC ?V14
+        PUBLIC ?V15
+        PUBLIC ?VB
+        PUBLIC ?XSP
+        PUBLIC ?RESET_CODE_BANK
+        PUBLIC vectors
+        PUBLIC scratch
+        PUBLIC ret_memset
+        PUBLIC ret_strcpy
+        PUBLIC ret_strcat
+        PUBLIC ret_strlen
+
+; The modules under test declare ?V0..?V15, ?VB and ?XSP EXTERN.  Put them
+; in DATA at 0x20, above the four register banks and below the harness
+; scratch, exactly where VIRTUAL_REGISTERS places them in the real build.
+        RSEG VREG:DATA:NOROOT(0)
+?V0:            DS 1
+?V1:            DS 1
+?V2:            DS 1
+?V3:            DS 1
+?V4:            DS 1
+?V5:            DS 1
+?V6:            DS 1
+?V7:            DS 1
+?V8:            DS 1
+?V9:            DS 1
+?V10:           DS 1
+?V11:           DS 1
+?V12:           DS 1
+?V13:           DS 1
+?V14:           DS 1
+?V15:           DS 1
+?VB:            DS 1
+?XSP:           DS 2
+?RESET_CODE_BANK: DS 1
+
+; Harness control variables: 0x34..0x4f, all directly addressable.  The
+; main stack lives at 0x60..0x7f and the vector-dependent stack guard at
+; 0xc0..0xff, so the three regions never overlap.
+        RSEG TEST_I:IDATA:NOROOT(0)
+vec_ptr:        DS 2
+remaining:      DS 2
+dstl:           DS 1
+dsth:           DS 1
+srcl:           DS 1
+srch:           DS 1
+seed:           DS 1
+func:           DS 1
+clo:            DS 1
+chi:            DS 1
+val:            DS 1
+dlen:           DS 1
+dlenh:          DS 1
+spv:            DS 1
+xptr:           DS 2
+cntl:           DS 1
+cnth:           DS 1
+tmp1:           DS 1
+tmp2:           DS 1
+tmp3:           DS 1
+wl:             DS 1
+wh:             DS 1
+wlenl:          DS 1
+wlenh:          DS 1
+wval:           DS 1
+wstep:          DS 1
+
+; Captured post-call state, 34 bytes of machine state plus the 8 byte
+; IDATA stack guard, in XDATA at a fixed address away from every window.
+        RSEG TEST_X:XDATA:NOROOT(0)
+scratch:        DS 42
+
+; Vector field offsets.  A vector is 42 bytes; the driver fills them and
+; substitutes the count placeholders below.
+WINDOW_SIZE     EQU 600
+VF_FUNC         EQU 0
+VF_CLO          EQU 1
+VF_CHI          EQU 2
+VF_VAL          EQU 3
+VF_DLEN         EQU 4
+VF_SEED         EQU 5
+VF_DSTL         EQU 6
+VF_DSTH         EQU 7
+VF_SRCL         EQU 8
+VF_SRCH         EQU 9
+VF_PSWI         EQU 10
+VF_EA           EQU 11
+VF_R0           EQU 12
+VF_R1           EQU 13
+VF_R2           EQU 14
+VF_R3           EQU 15
+VF_R4           EQU 16
+VF_R5           EQU 17
+VF_R6           EQU 18
+VF_R7           EQU 19
+VF_B            EQU 20
+VF_SP           EQU 21
+VF_XSPL         EQU 22
+VF_XSPH         EQU 23
+VF_VB           EQU 24
+VF_V            EQU 25
+VF_DLENH        EQU 41
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+test_entry:
+        MOV SP,#0x7f
+        MOV PSW,#0
+        MOV vec_ptr,#LOW(vectors)
+        MOV vec_ptr+1,#HIGH(vectors)
+        MOV remaining,#@@COUNT_LO@@
+        MOV remaining+1,#@@COUNT_HI@@
+main_loop:
+        MOV A,remaining
+        ORL A,remaining+1
+        JZ main_done
+        LCALL run_case
+        MOV A,vec_ptr
+        ADD A,#42
+        MOV vec_ptr,A
+        MOV A,vec_ptr+1
+        ADDC A,#0
+        MOV vec_ptr+1,A
+        MOV A,remaining
+        JNZ main_dec_lo
+        DEC remaining+1
+main_dec_lo:
+        DEC remaining
+        SJMP main_loop
+main_done:
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+        MOV DPTR,#0x7001
+        MOV A,#1
+        MOVX @DPTR,A
+stop_here:
+        SJMP stop_here
+
+; A = vector byte offset in 0..40, returns the byte in A.  DPTR and every
+; register except A, tmp2, B and PSW.P is left untouched.
+get_vec:
+        MOV tmp2,A
+        PUSH DPL
+        PUSH DPH
+        MOV DPL,vec_ptr
+        MOV DPH,vec_ptr+1
+        MOV A,tmp2
+        MOVC A,@A+DPTR
+        POP DPH
+        POP DPL
+        RET
+
+; xptr = (dst - 8) mod 65536.
+compute_dstart:
+        MOV A,dstl
+        CLR C
+        SUBB A,#8
+        MOV xptr,A
+        MOV A,dsth
+        SUBB A,#0
+        MOV xptr+1,A
+        RET
+
+; xptr = (src - 8) mod 65536.
+compute_sstart:
+        MOV A,srcl
+        CLR C
+        SUBB A,#8
+        MOV xptr,A
+        MOV A,srch
+        SUBB A,#0
+        MOV xptr+1,A
+        RET
+
+; Fill WINDOW_SIZE bytes at DPTR (from xptr) with byte (i ^ seed), i & 0xff.
+fill_window:
+        MOV DPL,xptr
+        MOV DPH,xptr+1
+        MOV R0,#0
+        MOV R1,seed
+        MOV cntl,#LOW(WINDOW_SIZE)
+        MOV cnth,#HIGH(WINDOW_SIZE)
+fill_window_loop:
+        MOV A,R0
+        XRL A,R1
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        MOV A,cntl
+        JNZ fill_window_dec_lo
+        DEC cnth
+fill_window_dec_lo:
+        DEC cntl
+        MOV A,cntl
+        ORL A,cnth
+        JNZ fill_window_loop
+        RET
+
+; Write a string of wlen bytes at wl:wh (char = 0x80 | ((wval + i*wstep)
+; & 0x7f)) and a NUL terminator.  wlen is 16 bit, so lengths above 255
+; work.
+write_string:
+        MOV DPL,wl
+        MOV DPH,wh
+        MOV R1,wval
+        MOV cntl,wlenl
+        MOV cnth,wlenh
+        MOV A,cntl
+        ORL A,cnth
+        JZ write_string_nul
+write_string_loop:
+        MOV A,R1
+        ANL A,#0x7f
+        ORL A,#0x80
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R1
+        ADD A,wstep
+        MOV R1,A
+        MOV A,cntl
+        JNZ write_string_dec_lo
+        DEC cnth
+write_string_dec_lo:
+        DEC cntl
+        MOV A,cntl
+        ORL A,cnth
+        JNZ write_string_loop
+write_string_nul:
+        CLR A
+        MOVX @DPTR,A
+        RET
+
+run_case:
+        MOV PSW,#0
+        MOV A,#VF_DSTL
+        LCALL get_vec
+        MOV dstl,A
+        MOV A,#VF_DSTH
+        LCALL get_vec
+        MOV dsth,A
+        MOV A,#VF_SRCL
+        LCALL get_vec
+        MOV srcl,A
+        MOV A,#VF_SRCH
+        LCALL get_vec
+        MOV srch,A
+        MOV A,#VF_SEED
+        LCALL get_vec
+        MOV seed,A
+        MOV A,#VF_FUNC
+        LCALL get_vec
+        MOV func,A
+        MOV A,#VF_CLO
+        LCALL get_vec
+        MOV clo,A
+        MOV A,#VF_CHI
+        LCALL get_vec
+        MOV chi,A
+        MOV A,#VF_VAL
+        LCALL get_vec
+        MOV val,A
+        MOV A,#VF_DLEN
+        LCALL get_vec
+        MOV dlen,A
+        MOV A,#VF_DLENH
+        LCALL get_vec
+        MOV dlenh,A
+        MOV A,#VF_SP
+        LCALL get_vec
+        MOV spv,A
+
+; Copy ?V0..?V15 from the vector.
+        MOV R0,#?V0
+        MOV R2,#16
+        MOV R1,#VF_V
+vreg_loop:
+        MOV A,R1
+        LCALL get_vec
+        MOV @R0,A
+        INC R0
+        INC R1
+        DJNZ R2,vreg_loop
+
+        MOV A,#VF_XSPL
+        LCALL get_vec
+        MOV ?XSP,A
+        MOV A,#VF_XSPH
+        LCALL get_vec
+        MOV ?XSP+1,A
+        MOV A,#VF_VB
+        LCALL get_vec
+        MOV ?VB,A
+
+; Fill the IDATA stack guard 0xc0..0xfe with a vector dependent pattern so
+; the 8 bytes below the initial SP are deterministic and link independent.
+        MOV R0,#0xb0
+        MOV R2,#0x4f
+        MOV A,seed
+        MOV R1,A
+fill_idata:
+        MOV A,R1
+        MOV @R0,A
+        MOV A,R1
+        ADD A,#0x1b
+        MOV R1,A
+        INC R0
+        DJNZ R2,fill_idata
+
+; Destination and source windows.
+        LCALL compute_dstart
+        LCALL fill_window
+        LCALL compute_sstart
+        LCALL fill_window
+
+; Initial strings: memset writes no string; strcat also needs the initial
+; destination string; every other function (and strcat's source) needs the
+; source string.
+        MOV A,func
+        JZ prep_psw
+        CJNE A,#2,prep_src
+        MOV wl,dstl
+        MOV wh,dsth
+        MOV wlenl,dlen
+        MOV wlenh,dlenh
+        MOV A,seed
+        ADD A,#0x5a
+        MOV wval,A
+        MOV wstep,#0x1b
+        LCALL write_string
+prep_src:
+        MOV wl,srcl
+        MOV wh,srch
+        MOV wlenl,clo
+        MOV wlenh,chi
+        MOV wval,seed
+        MOV wstep,#0x1d
+        LCALL write_string
+
+prep_psw:
+        MOV A,#VF_EA
+        LCALL get_vec
+        JZ clear_ea
+        SETB 0xaf
+        SJMP set_psw
+clear_ea:
+        CLR 0xaf
+set_psw:
+        MOV A,#VF_PSWI
+        LCALL get_vec
+        ANL A,#0x0f
+        MOV DPTR,#psw_table
+        MOVC A,@A+DPTR
+        MOV PSW,A
+
+        MOV A,#VF_R0
+        LCALL get_vec
+        MOV R0,A
+        MOV A,#VF_R1
+        LCALL get_vec
+        MOV R1,A
+        MOV A,#VF_R2
+        LCALL get_vec
+        MOV R2,A
+        MOV A,#VF_R3
+        LCALL get_vec
+        MOV R3,A
+        MOV A,#VF_R4
+        LCALL get_vec
+        MOV R4,A
+        MOV A,#VF_R5
+        LCALL get_vec
+        MOV R5,A
+        MOV A,#VF_R6
+        LCALL get_vec
+        MOV R6,A
+        MOV A,#VF_R7
+        LCALL get_vec
+        MOV R7,A
+        MOV A,#VF_B
+        LCALL get_vec
+        MOV B,A
+
+        MOV SP,spv
+
+        MOV A,func
+        JZ do_memset
+        CJNE A,#3,do_two_pointers
+        MOV DPL,srcl
+        MOV DPH,srch
+        MOV R2,DPL
+        MOV R3,DPH
+        LCALL call_strlen
+ret_strlen:
+        LJMP finish_call
+
+do_two_pointers:
+        MOV DPL,dstl
+        MOV DPH,dsth
+        MOV R2,DPL
+        MOV R3,DPH
+        MOV DPL,srcl
+        MOV DPH,srch
+        MOV R4,DPL
+        MOV R5,DPH
+        MOV A,func
+        CJNE A,#1,do_strcat
+        LCALL call_strcpy
+ret_strcpy:
+        LJMP finish_call
+do_strcat:
+        LCALL call_strcat
+ret_strcat:
+        LJMP finish_call
+
+do_memset:
+; Same argument staging as the compiler emits: the size_t count travels on
+; the xdata stack, the pointer in R2:R3 and the int value in R4:R5.
+        MOV ?V0,clo
+        MOV ?V1,chi
+        MOV R0,#?V0
+        LCALL ?PUSH_XSTACK_I_TWO
+        MOV DPL,dstl
+        MOV DPH,dsth
+        MOV R2,DPL
+        MOV R3,DPH
+        MOV R4,val
+        MOV R5,#0
+        LCALL call_memset
+ret_memset:
+
+finish_call:
+; Capture the full post-call state without any intervening LCALL, so no
+; register is disturbed between the return and the snapshot.
+        MOV DPTR,#scratch
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,PSW
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R0
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R1
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R2
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R3
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R4
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R5
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R6
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,R7
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,B
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,DPL
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,DPH
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,SP
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?XSP
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?XSP+1
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?VB
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V0
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V1
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V2
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V3
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V4
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V5
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V6
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V7
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V8
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V9
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V10
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V11
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V12
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V13
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V14
+        MOVX @DPTR,A
+        INC DPTR
+        MOV A,?V15
+        MOVX @DPTR,A
+        INC DPTR
+        MOV C,0xaf
+        CLR A
+        RLC A
+        MOVX @DPTR,A
+        INC DPTR
+
+; 8 IDATA bytes below SP, read before any further call pushes above SP.
+        MOV A,SP
+        CLR C
+        SUBB A,#8
+        MOV R0,A
+        MOV R2,#8
+capture_idata:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC R0
+        INC DPTR
+        DJNZ R2,capture_idata
+
+; Drop the two byte xdata argument frame of memset before the next vector.
+        MOV A,func
+        JNZ skip_dealloc
+        MOV A,#0x2
+        LCALL ?DEALLOC_XSTACK8
+skip_dealloc:
+
+        LCALL compute_dstart
+        MOV DPL,xptr
+        MOV DPH,xptr+1
+        MOV cntl,#LOW(WINDOW_SIZE)
+        MOV cnth,#HIGH(WINDOW_SIZE)
+        LCALL print_xbytes
+
+        LCALL compute_sstart
+        MOV DPL,xptr
+        MOV DPH,xptr+1
+        MOV cntl,#LOW(WINDOW_SIZE)
+        MOV cnth,#HIGH(WINDOW_SIZE)
+        LCALL print_xbytes
+
+        MOV DPTR,#scratch
+        MOV cntl,#42
+        MOV cnth,#0
+        LCALL print_xbytes
+
+        MOV DPTR,#0x7000
+        MOV A,#10
+        MOVX @DPTR,A
+
+        MOV SP,#0x81
+        RET
+
+; Print cntl:cnth XDATA bytes from DPTR as hex.
+print_xbytes:
+        MOVX A,@DPTR
+        INC DPTR
+        MOV xptr,DPL
+        MOV xptr+1,DPH
+        LCALL print_hex_byte
+        MOV DPL,xptr
+        MOV DPH,xptr+1
+        MOV A,cntl
+        JNZ print_xbytes_dec_lo
+        DEC cnth
+print_xbytes_dec_lo:
+        DEC cntl
+        MOV A,cntl
+        ORL A,cnth
+        JNZ print_xbytes
+        RET
+
+print_hex_byte:
+        MOV B,A
+        SWAP A
+        ANL A,#0x0f
+        LCALL print_nibble
+        MOV A,B
+        ANL A,#0x0f
+        LCALL print_nibble
+        RET
+
+print_nibble:
+        MOV R3,A
+        CLR C
+        SUBB A,#10
+        JC print_decimal
+        MOV A,R3
+        ADD A,#55
+        SJMP print_out
+print_decimal:
+        MOV A,R3
+        ADD A,#48
+print_out:
+        MOV DPTR,#0x7000
+        MOVX @DPTR,A
+        RET
+
+psw_table:
+        DB 0xE4,0x64,0xE0,0x60,0x84,0x04,0x80,0x00
+        DB 0xEC,0x6C,0xE8,0x68,0xF4,0x74,0xFC,0x7C
+
+; Local banked relays.  The compiler emits the same three instructions for
+; every banked call (`LCALL ?BDISPATCH`, DATA24, DC24 <callee>); writing them
+; here lets the harness call the plain C symbols, exactly as a compiled call
+; site would, and lets both images resolve memset/strcpy/strcat/strlen from
+; their own library.
+call_memset:
+        LCALL ?BDISPATCH
+        DATA24
+        DC24 memset
+call_strcpy:
+        LCALL ?BDISPATCH
+        DATA24
+        DC24 strcpy
+call_strcat:
+        LCALL ?BDISPATCH
+        DATA24
+        DC24 strcat
+call_strlen:
+        LCALL ?BDISPATCH
+        DATA24
+        DC24 strlen
+
+vectors:
+#include "string_vectors.inc"
+
+        END test_entry

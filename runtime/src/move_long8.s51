@@ -1,0 +1,65 @@
+        NAME move_long8
+
+        RTMODEL "__SystemLibrary", "CLib"
+        RTMODEL "__calling_convention", "xdata_reentrant"
+        RTMODEL "__code_model", "banked"
+        RTMODEL "__core", "plain"
+        RTMODEL "__data_model", "large"
+        RTMODEL "__dptr_size", "16"
+        RTMODEL "__extended_stack", "disabled"
+        RTMODEL "__location_for_constants", "data"
+        RTMODEL "__number_of_dptrs", "1"
+        RTMODEL "__register_banks", "*"
+        RTMODEL "__rt_version", "1"
+
+        PUBLIC ?MOVE_LONG8_XDATA_IDATA
+        PUBLIC ?MOVE_LONG8_XDATA_XDATA
+
+        RSEG RCODE:CODE:REORDER:NOROOT(0)
+
+; Copy A bytes from IDATA at R0 to XDATA at DPTR. Both pointers advance
+; by A; R2 is preserved (used as the loop counter); A returns to the
+; value R2 had on entry.
+?MOVE_LONG8_XDATA_IDATA:
+        XCH A,R2
+        PUSH ACC
+move_to_xdata:
+        MOV A,@R0
+        MOVX @DPTR,A
+        INC DPTR
+        INC R0
+        DJNZ R2,move_to_xdata
+        POP ACC
+        MOV R2,A
+        RET
+
+; Copy A bytes from XDATA at DPTR to XDATA at R4:R5. Both pointers
+; advance by A; R2 is preserved (used as the loop counter) and A returns
+; holding the byte count. DPTR and R4:R5 are exchanged around every byte,
+; so the copy runs from low to high address.
+?MOVE_LONG8_XDATA_XDATA:
+        XCH A,R2
+        PUSH ACC
+move_to_xdata2:
+        MOVX A,@DPTR
+        INC DPTR
+        XCH A,DPL
+        XCH A,R4
+        XCH A,DPL
+        XCH A,DPH
+        XCH A,R5
+        XCH A,DPH
+        MOVX @DPTR,A
+        INC DPTR
+        XCH A,DPL
+        XCH A,R4
+        XCH A,DPL
+        XCH A,DPH
+        XCH A,R5
+        XCH A,DPH
+        DJNZ R2,move_to_xdata2
+        POP ACC
+        XCH A,R2
+        RET
+
+        END
