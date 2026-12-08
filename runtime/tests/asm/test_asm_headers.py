@@ -68,7 +68,7 @@ BASELINE_DIR = os.environ.get("BASELINE_DIR") or os.path.expanduser("~/baseline-
 
 CONFIGS = ("CoordinatorEB", "RouterEB", "EndDeviceEB")
 
-# The options genericapp-cmake/CMakeLists.txt passes to a8051.  They do not
+# The options a GenericApp build passes to a8051.  They do not
 # depend on the configuration, which is why the three configurations assemble
 # the same three modules with the same options.
 ASM_DEFINES = [
@@ -117,7 +117,7 @@ def skip(msg, strict):
 # helpers
 
 def asm_sources():
-    """The ASM_SOURCES list of genericapp-cmake/CMakeLists.txt."""
+    """The assembler sources of a GenericApp build."""
     prj = os.path.join(ZSTACK_ROOT, "Projects", "zstack")
     c = os.path.join(ZSTACK_ROOT, "Components")
     return [

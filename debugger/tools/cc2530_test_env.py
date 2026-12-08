@@ -1,6 +1,6 @@
 """Resolve the SDK and tool paths of the offline debugger tests.
 
-The names and defaults follow ``runtime/build.sh`` and ``genericapp-cmake``:
+The names and defaults follow ``runtime/build.sh``:
 
     ZSTACK_ROOT    Z-Stack 3.0.2 root (the directory that contains Components/ and Projects/)
     ICC8051        C compiler

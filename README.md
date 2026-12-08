@@ -11,7 +11,6 @@ Systems. Their names are used only to say what the tools are compatible with.
 | `a8051/app` | 8051 assembler (IAR `.s51` -> UBROF `.r51`) |
 | `icc8051-2/app` | C compiler for the 8051 |
 | `xlink/app` | linker (UBROF + `.xcl` -> Intel HEX / map / CDB) |
-| `genericapp-cmake` | CMake build of Z-Stack GenericApp using the tools above |
 | `debugger` | CC2530 debugging (SmartRF04EB probe, CDB symbols, MCP server) |
 | `runtime/inc` | free replacement of the IAR include tree (see "Runtime status") |
 | `runtime/lib` | `clib-pli-blxd.r51`, the runtime library (build artefact, gitignored) |
@@ -26,37 +25,14 @@ Systems. Their names are used only to say what the tools are compatible with.
 
     for d in a8051 icc8051-2 xlink; do (cd $d/app && cargo build --release); done
 
-## GenericApp
+## Building a Z-Stack firmware
 
-    cmake -S genericapp-cmake -B build -DZSTACK_ROOT="/path/to/Z-Stack 3.0.2" -DTOOLS_DIR=<dir with the three binaries>
-    cmake --build build
-
-What a GenericApp build needs:
-
-* the Z-Stack 3.0.2 SDK (Texas Instruments), passed with `-DZSTACK_ROOT`. It is the only
-  external dependency: download the Z-Stack 3.0.2 installer for CC2530 from TI and pass the SDK
-  root, the directory that contains `Components/` and `Projects/`;
-* the three tools of this repository, installed in `bin/` (`for d in a8051 icc8051-2 xlink; do
-  (cd $d/app && cargo build --release); done`) or passed with `-DTOOLS_DIR=<dir with the three
-  binaries>`. In this published copy `bin/` is not populated, so `-DTOOLS_DIR=` is normally
-  required;
-* the free runtime library `runtime/lib/clib-pli-blxd.r51`, a build artefact produced by
-  `runtime/build.sh` (gitignored, so it must be built once before configuring). CMake stops
-  with a clear error when it is missing.
+You need the Z-Stack 3.0.2 SDK for CC2530 (Texas Instruments, downloaded separately), the three
+tools above and the runtime library produced by `runtime/build.sh` (see "Runtime status").
 
 No IAR file is needed: `runtime/` replaces the whole `8051/` tree (headers, the banked call
-support and the CLib library). The runtime is selected with `-DRUNTIME=`:
-
-* `RUNTIME=free` (default) uses `runtime/inc`, `runtime/src/banked_cc2530.s51` and
-  `runtime/lib/clib-pli-blxd.r51`; no path under `8051/` is referenced.
-* `RUNTIME=iar` uses a local IAR installation for comparisons, passed with
-  `-DIAR_HOME=<IAR 8051 root>` (default `<repo>/../8051`): `${IAR_HOME}/inc`,
-  `${IAR_HOME}/src/lib/iar_banked_code_support.s51` and
-  `${IAR_HOME}/lib/clib/cl-pli-blxd-1e16x01.r51`.
-
-With `RUNTIME=iar` the link adds the IAR aliases `-e?BCALL_FF=?BCALL -e?BRET_FF=?BRET
--e?BDISPATCH_FF=?BDISPATCH`; with `RUNTIME=free` they are not emitted, because
-`banked_cc2530.s51` exports the un-suffixed names the code refers to.
+support and the CLib library). In your build, add `runtime/inc` to the include path, assemble
+`runtime/src/banked_cc2530.s51` and link `runtime/lib/clib-pli-blxd.r51`.
 
 The runtime is a **rewrite from the ABI measured** on the IAR toolchain and on the reference
 build, not a copy. No IAR text or binary is in this repository. Where the ABI fixes every
@@ -65,11 +41,11 @@ identity is accepted (decision of 2026-12-07) and is stated here explicitly. The
 
 ## Runtime status
 
-The headers, their CMake include path and the runtime library are complete and verified: twelve accepted modules are packaged by `runtime/build.sh`.
+The headers and the runtime library are complete and verified: twelve accepted modules are packaged by `runtime/build.sh`.
 Everything in `runtime/` is a rewrite from the measured ABI: no IAR text or binary is in this
 repository, and `8051/` is not included. Where the ABI forces it, the machine code of the leaf
 routines coincides with the IAR CLib; that identity is accepted (decision of 2026-12-07) and
-declared in the GenericApp section above.
+declared in the section above.
 
 What exists:
 
@@ -78,7 +54,7 @@ What exists:
 * `runtime/inc/ioCC2530.h` — 646 lines, 554 symbols: 130 SFRs (12 of them bit-addressable, in an
   anonymous union), 96 bits, 296 XREG definitions (270 register names plus 26 `_NA_*` mirrors of
   CPU-internal SFRs), 9 PXREG, 5 `*_SZ` block sizes, 18 `*_VECTOR` interrupt vectors. The 173
-  symbols the GenericApp build requires are all defined.
+  symbols a Z-Stack application build requires are all defined.
 * `runtime/inc/iar_common.h` (29 lines) — the name the Z-Stack assembler sources include; it pulls
   in `ach_check_symbols.h` (86 lines) and `ach_cfi.h` (118 lines).
 * `runtime/tools/` — the register description, the generator and the notes on the declaration
@@ -92,7 +68,7 @@ What exists:
   `iar_banked_code_support.s51`), `xdata_stack` and `startup_cc2530`. Each passed a differential
   test against the IAR CLib (result and post-call register/state image) before entering the
   library manifest. `CSTARTUP` and `VIRTUAL_REGISTERS` are not part of the runtime: they come
-  from Z-Stack's own `chipcon_cstartup.s51`, which GenericApp already assembles.
+  from Z-Stack's own `chipcon_cstartup.s51`, which a Z-Stack build already assembles.
 
 Build the runtime library with:
 
@@ -102,7 +78,7 @@ Build the runtime library with:
 directory); `RUNTIME_BUILD_DIR` and `RUNTIME_LIB` override the output paths. Objects go to
 `runtime/build/`, the library to `runtime/lib/clib-pli-blxd.r51`. The script builds an explicit
 manifest of the twelve accepted modules listed above, so unverified sources are excluded. The
-library is a build artefact (gitignored) and replaces the IAR CLib for GenericApp.
+library is a build artefact (gitignored) and replaces the IAR CLib.
 
 `ioCC2530.h` is generated from `runtime/tools/cc2530_regs.json` (data from the CC2530 datasheet
 SWRU191D, names cross-checked against the reference header), not edited by hand:
@@ -136,26 +112,23 @@ Results measured on 2026-12-07:
 Each of the eleven assembly modules has its own differential test in `runtime/tests/runtime/`,
 comparing the result and the complete post-call state with the IAR CLib.
 
-The three GenericApp configurations link without any IAR file and are checked by `ctest`.
-On a CC2530 board (December 2026) the Coordinator formed a network, the Router joined one and
-restored it after reset, and the End Device (built with power saving disabled) joined.
+On a CC2530 board (December 2026), with a Z-Stack 3.0.2 sample application, the Coordinator
+formed a network, the Router joined one and restored it after reset, and the End Device (built
+with power saving disabled) joined.
 
 ## Known limitations
 
 * Hardware validation is partial: End Device sleep/wake was not tested (`POWER_SAVING` is
-  disabled in this build) and its reachability was intermittent; radio load with nested
-  interrupts was not tested; GenericApp has no On/Off cluster.
+  disabled in the tested build) and its reachability was intermittent; radio load with nested
+  interrupts was not tested; no On/Off cluster was exercised.
 * Joining through some routers of the test network failed, also with a firmware built by the IAR
   toolchain; the cause is unknown.
 * `icc8051` does not support returning a `struct` by value.
 * `a8051/app/tests/compare.ps1` compares with IAR reference objects, which are not distributed;
   `a8051` has no self-contained tests.
-* `icc8051-2/app/tools/zstack/proj.sh` needs a `cmds.txt` that is not included.
 * Some tests and tools need external paths: set `ZSTACK_ROOT`, and for the comparisons with IAR
   `IAR_INC`, `EXEC_CLIB` and `BASELINE_DIR` (default for the IAR tree: `8051/` in the repository
   root, which is ignored by git).
-* GenericApp starts commissioning from a button (SW2). On a board without it, call
-  `bdb_StartCommissioning` at the end of `zclGenericApp_Init` in your copy of the SDK.
 
 ## License
 

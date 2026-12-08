@@ -2,7 +2,7 @@
 """Offline tests of cc2530_cdb.py on real CDB files; no hardware, no port.
 
 Run: python3 tools/test_cc2530_cdb.py
-Fixtures: GenericApp full CDB (built from the current SDK with cmake, or taken from $GENERICAPP_FULL_BUILD),
+Fixtures: GenericApp full CDB (an external build named by $GENERICAPP_FULL_BUILD, skipped without it),
 the committed cc2530_runtime_smoke CDB, cc2530_optimized_smoke (built into a temporary directory by
 build_cc2530_optimized_fixture.py) and the CDBs of test_project_cdb_compound/_frame/_parameters.py
 (their compile/link steps are executed, their simulator/MCP steps are skipped).
@@ -51,29 +51,17 @@ def sha(path):
 
 
 def full_build_dir():
-    """GenericApp CoordinatorEB with the full CDB, from the current SDK sources.
+    """GenericApp CoordinatorEB with the full CDB, built outside this repository.
 
-    $GENERICAPP_FULL_BUILD names an existing build directory (GenericApp.cdb/.hex, list/GenericApp.map);
-    otherwise it is built into a temporary directory.  Nothing is pinned to one image: the tests derive
+    $GENERICAPP_FULL_BUILD names the build directory (GenericApp.cdb/.hex, list/GenericApp.map);
+    without it the tests that need it are skipped.  Nothing is pinned to one image: the tests derive
     build-dependent values from the linker map, the CDB text and the SDK source.
     """
     def build():
         given = os.environ.get('GENERICAPP_FULL_BUILD')
-        if given:
-            out = Path(given)
-        else:
-            out = SCRATCH / 'ga-full'
-            source = ROOT / 'genericapp-cmake'
-            paths = test_env.require_tools()
-            zstack = test_env.zstack_root()
-            if not source.is_dir() or not shutil.which('cmake'):
-                raise unittest.SkipTest('cmake or genericapp-cmake missing: cannot build the full GenericApp CDB')
-            env = test_env.build_env()
-            subprocess.run(['cmake', '-S', str(source), '-B', str(out), '-DCDB_SMOKE=ON', '-DCDB_FULL=ON',
-                            '-DCONFIG=CoordinatorEB', f'-DZSTACK_ROOT={zstack}', f'-DICC8051={paths["icc8051"]}',
-                            f'-DA8051={paths["a8051"]}', f'-DXLINK={paths["xlink"]}'],
-                           check=True, env=env, capture_output=True)
-            subprocess.run(['cmake', '--build', str(out), '-j4'], check=True, env=env, capture_output=True)
+        if not given:
+            raise unittest.SkipTest('GENERICAPP_FULL_BUILD is not set (full GenericApp build needed)')
+        out = Path(given)
         for name in ('GenericApp.cdb', 'GenericApp.hex', 'list/GenericApp.map'):
             if not (out / name).is_file():
                 raise RuntimeError(f'incomplete GenericApp build: {out / name} is missing')

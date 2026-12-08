@@ -9,7 +9,7 @@ fixtures/cc2530_optimized_smoke (-Ohz with inlining), and a hand-assembled progr
 function that has two RET instructions.  Execution tests use s51 on a free port (S51Target); the
 fifth-breakpoint test uses the ProbeTarget stub of test_cc2530_target.py.  Banked addresses above
 64 KiB cannot run in s51 (flat 64 KiB, no banking): the translation and the stack analysis for them
-are tested with a fake target on the full GenericApp CDB (built or taken from $GENERICAPP_FULL_BUILD,
+are tested with a fake target on the full GenericApp CDB (taken from $GENERICAPP_FULL_BUILD,
 see test_cc2530_cdb.full_build_dir).
 """
 import os

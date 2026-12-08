@@ -2,8 +2,7 @@
  * runtime are assembled with, and the numbers those modules compare them
  * against.
  *
- * a8051 receives five options on its command line (see the ASM_SOURCES rules
- * of genericapp-cmake/CMakeLists.txt):
+ * a8051 receives five options on its command line:
  *
  *   __CORE__                1 = plain 8051 core
  *   __CODE_MODEL__          1 = near, 2 = banked

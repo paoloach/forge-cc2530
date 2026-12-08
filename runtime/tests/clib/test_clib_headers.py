@@ -57,7 +57,7 @@ IAR_INC = os.environ.get("IAR_INC") or os.path.join(os.path.dirname(os.path.absp
 
 HEADERS = ["limits.h", "stddef.h", "string.h", "stdlib.h", "math.h", "sysmac.h"]
 
-# The options GenericApp is built with (genericapp-cmake/CMakeLists.txt).
+# The options GenericApp is built with.
 BASE_OPTS = [
     "--code_model", "banked",
     "--data_model", "large",
@@ -177,7 +177,7 @@ def normalise(listing):
 
 
 # --------------------------------------------------------------------------
-# source list, mirroring genericapp-cmake/CMakeLists.txt
+# source list of a GenericApp build
 
 def genericapp_sources():
     root = ZSTACK_ROOT
