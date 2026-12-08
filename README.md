@@ -1,7 +1,10 @@
-# CC8051Compiler
+# forge-cc2530
 
 Portable (Linux/Windows) reimplementation in Rust of the IAR 8051 toolchain, aimed at building
 TI Z-Stack 3.0 firmware for the CC2530, plus a debug/flash toolchain for the chip.
+
+This is an independent project, not affiliated with or endorsed by Texas Instruments or IAR
+Systems. Their names are used only to say what the tools are compatible with.
 
 | Directory | Content |
 |-----------|---------|
