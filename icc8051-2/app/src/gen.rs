@@ -463,7 +463,28 @@ impl<'a> Gen<'a> {
                 uses[i] += 1;
             }
         }
-        let budget = self.m.nr_vregs.saturating_sub(4);
+        // Four virtual registers stay for temporaries; eight in a function with a 32-bit
+        // multiply, divide or remainder that needs two areas (`long_area_op`).
+        let mut reserve = 4;
+        if std::env::var_os("ICC_NOLONGVREG").is_none() {
+            let want: u32 = std::env::var("ICC_LONGVREG_RESERVE").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
+            let two_areas = |e: &Expr| {
+                let (op, b) = match &e.k {
+                    EK::Bin(op, _, b) | EK::Assign(Some(op), _, b) => (*op, b),
+                    _ => return false,
+                };
+                let c = const_of(b);
+                self.size(&e.ty) == 4
+                    && self.u.types.is_integer(&e.ty)
+                    && matches!(op, BOp::Mul | BOp::Div | BOp::Mod)
+                    && !c.is_some_and(|c| c > 0 && c & (c - 1) == 0)
+                    && !(op == BOp::Mul && c.is_some_and(|c| (1..=255).contains(&c)))
+            };
+            if any_expr_stmt(&f.body, &two_areas) || self.plans.values().any(|p| any_expr_stmt(&p.body, &two_areas)) {
+                reserve = reserve.max(want);
+            }
+        }
+        let budget = self.m.nr_vregs.saturating_sub(reserve);
         let mut cands: Vec<usize> = (0..f.locals.len())
             .filter(|&i| {
                 let t = &f.locals[i].ty;
@@ -1141,6 +1162,12 @@ impl<'a> Gen<'a> {
         if let LocPos::Vreg(v) = self.pos[id] {
             for (off, e) in stores {
                 self.cur_loc = e.loc;
+                if *off == 0 {
+                    let l = Expr { k: EK::Local(id), ty: self.cur_tys[id].clone(), loc: e.loc };
+                    if self.long_area_assign(None, &l, e, false) {
+                        continue;
+                    }
+                }
                 self.gen(e);
                 let n = self.size(&e.ty);
                 self.store(&Place::Direct(Dir::V(v + off)), n, false);
@@ -1879,6 +1906,10 @@ impl<'a> Gen<'a> {
                 self.shift_const(n, sh, op == BOp::Mul, false);
                 return;
             }
+        }
+        // 32-bit multiply, divide, remainder: the IDATA runtimes on virtual registers.
+        if n == 4 && !is_ptr && self.long_area_op(op, a, b, self.signed(ty), None) {
+            return;
         }
         // Constant right operand for add/sub/logic: operate with immediates (32-bit constants
         // go through a shared constant, like the original).
@@ -2673,6 +2704,7 @@ impl<'a> Gen<'a> {
 
     fn gen_assign_like(&mut self, e: &Expr, want: bool) {
         match &e.k {
+            EK::Assign(op, l, r) if self.long_area_assign(*op, l, r, want) => {}
             EK::Assign(None, l, r) => {
                 let n = self.size(&l.ty);
                 if matches!(l.ty, Ty::Struct(_)) {
@@ -4021,6 +4053,34 @@ fn scan_stmt(s: &Stmt, uses: &mut Vec<u32>, taken: &mut Vec<bool>) {
     }
 }
 
+/// Whether `f` holds for an expression of `s` (at any depth).
+fn any_expr_stmt(s: &Stmt, f: &dyn Fn(&Expr) -> bool) -> bool {
+    match s {
+        Stmt::Expr(e) | Stmt::Return(Some(e)) => any_expr(e, f),
+        Stmt::Block(v) => v.iter().any(|x| any_expr_stmt(x, f)),
+        Stmt::If(c, a, b) => any_expr(c, f) || any_expr_stmt(a, f) || b.as_ref().is_some_and(|b| any_expr_stmt(b, f)),
+        Stmt::While(c, b) | Stmt::DoWhile(b, c) => any_expr(c, f) || any_expr_stmt(b, f),
+        Stmt::For(a, b, c, d) => [a, b, c].into_iter().flatten().any(|e| any_expr(e, f)) || any_expr_stmt(d, f),
+        Stmt::Switch(e, b, ..) => any_expr(e, f) || any_expr_stmt(b, f),
+        Stmt::Init(_, stores, _) => stores.iter().any(|(_, e)| any_expr(e, f)),
+        _ => false,
+    }
+}
+
+fn any_expr(e: &Expr, f: &dyn Fn(&Expr) -> bool) -> bool {
+    if f(e) {
+        return true;
+    }
+    match &e.k {
+        EK::Addr(x) | EK::Unary(_, x) | EK::Deref(x) | EK::Cast(x) | EK::Member(x, ..) | EK::IncDec { e: x, .. } => any_expr(x, f),
+        EK::Bin(_, a, b) | EK::Assign(_, a, b) | EK::Comma(a, b) => any_expr(a, f) || any_expr(b, f),
+        EK::Cond(a, b, c) => any_expr(a, f) || any_expr(b, f) || any_expr(c, f),
+        EK::Call(g, args) => any_expr(g, f) || args.iter().any(|a| any_expr(a, f)),
+        EK::Intrinsic(_, args) => args.iter().any(|a| any_expr(a, f)),
+        _ => false,
+    }
+}
+
 fn base_local(e: &Expr) -> Option<usize> {
     match &e.k {
         EK::Local(i) => Some(*i),
@@ -4427,6 +4487,237 @@ impl<'a> Gen<'a> {
         self.em.mov_r0_addr(&Dir::V(v));
         self.rt(routine);
         true
+    }
+
+    /// `a op b` (`*`, `/`, `%`) on 32-bit integers with the IDATA runtimes working on virtual
+    /// registers, like the original (`osal_ConvertUTCTime`, `_ltoa`): the left operand in one
+    /// area of four virtual registers, the right one in another, `MOV R0,#left / MOV R1,#right /
+    /// LCALL ?L_MUL` (`?UL_DIV_MOD`, `?L_DIV_MOD`). `?L_MUL` leaves the product in the left area
+    /// and only reads the right one, so a 32-bit local in virtual registers serves as the right
+    /// area as it is; the divisions leave the quotient in the left area and the remainder in
+    /// the right one. Constants come from the shared `__Constant_x` through `?L_MOV_X`, as in the
+    /// original. With `dest` (a 32-bit local in virtual registers) the result area is that local:
+    /// the left area for `*` and `/`, the right one for `%`; it is loaded last, after the operand
+    /// in the other area has been read. Without it the result goes to R2..R5. False, with nothing
+    /// emitted, when the temporary areas do not fit in the virtual registers.
+    fn long_area_op(&mut self, op: BOp, a: &Expr, b: &Expr, signed: bool, dest: Option<usize>) -> bool {
+        if std::env::var_os("ICC_NOLONGVREG").is_some() || !matches!(op, BOp::Mul | BOp::Div | BOp::Mod) {
+            return false;
+        }
+        let long_int = |g: &Self, e: &Expr| g.size(&e.ty) == 4 && g.u.types.is_integer(&e.ty);
+        if !long_int(self, a) || !long_int(self, b) {
+            return false;
+        }
+        let dv = match dest {
+            Some(x) => match self.pos.get(x) {
+                Some(LocPos::Vreg(v)) if self.size(&self.cur_tys[x]) == 4 => Some(*v),
+                _ => return false,
+            },
+            None => None,
+        };
+        let local = |e: &Expr| if let EK::Local(i) = e.k { Some(i) } else { None };
+        let (mut a, mut b) = (a, b);
+        let byte = |e: &Expr| const_of(e).filter(|c| (1..=255).contains(c));
+        // The product: a local in virtual registers is best read where it is (right area).
+        if op == BOp::Mul {
+            let swap = if byte(b).is_some() {
+                false
+            } else if byte(a).is_some() {
+                true
+            } else {
+                match dest {
+                    Some(x) => local(b) == Some(x) && local(a) != Some(x),
+                    None => self.long_vreg(a).is_some() && self.long_vreg(b).is_none(),
+                }
+            };
+            if swap {
+                std::mem::swap(&mut a, &mut b);
+            }
+            // By a byte constant: `?L_MUL8` (R0 = the long, R1 = the byte), a single area.
+            if let (Some(c), false) = (byte(b), std::env::var_os("ICC_LONGVREG_NOMUL8").is_some()) {
+                let area = match dv {
+                    Some(v) => v,
+                    None if self.vtop + 4 <= self.m.nr_vregs => self.vtop,
+                    None => return false,
+                };
+                let t = match dv {
+                    None => Some(self.long_temp_area(a)),
+                    Some(_) if local(a) != dest => {
+                        self.long_load_area(area, a);
+                        None
+                    }
+                    Some(_) => None,
+                };
+                let area = t.map_or(area, |t| t.v.unwrap());
+                if std::env::var_os("ICC_LONGVREG_DBG").is_some() {
+                    eprintln!("LONGVREG {} Mul8 area V{} dest {:?}", self.fname, area, dv);
+                }
+                self.em.mov_r0_addr(&Dir::V(area));
+                self.em.mov_r_imm(1, c);
+                self.rt("?L_MUL8");
+                if dv.is_none() {
+                    for k in 0..4 {
+                        self.em.mov_r_dir(rr(k), &Dir::V(area + k));
+                    }
+                }
+                if let Some(t) = t {
+                    self.tmp_free(t);
+                }
+                return true;
+            }
+        }
+        // The areas: the destination, a 32-bit local already holding the operand (`ready`), or
+        // new temporaries.
+        let left_dest = dv.is_some() && op != BOp::Mod;
+        let right_dest = dv.is_some() && op == BOp::Mod;
+        let left_ready = left_dest && local(a) == dest;
+        let right_ready = (right_dest && local(b) == dest)
+            || (op == BOp::Mul && self.long_vreg(b).is_some() && !(left_dest && local(b) == dest));
+        let temps = (!left_dest) as u32 + (!right_dest && !right_ready) as u32;
+        if self.vtop + 4 * temps > self.m.nr_vregs {
+            if std::env::var_os("ICC_LONGVREG_DBG").is_some() {
+                eprintln!("LONGVREG {} {:?} no room (vtop {}, temps {})", self.fname, op, self.vtop, temps);
+            }
+            return false;
+        }
+        let routine = match (op, signed) {
+            (BOp::Mul, _) => "?L_MUL",
+            (_, true) => "?L_DIV_MOD",
+            (_, false) => "?UL_DIV_MOD",
+        };
+        // The temporary areas first (each operand evaluated before its area is taken, so that
+        // a nested operation finds room), then the destination.
+        let mut tmps = Vec::new();
+        let left = if left_dest {
+            dv.unwrap()
+        } else {
+            let t = self.long_temp_area(a);
+            tmps.push(t);
+            t.v.unwrap()
+        };
+        let right = if right_ready {
+            if right_dest { dv.unwrap() } else { self.long_vreg(b).unwrap() }
+        } else if right_dest {
+            self.long_load_area(dv.unwrap(), b);
+            dv.unwrap()
+        } else {
+            let t = self.long_temp_area(b);
+            tmps.push(t);
+            t.v.unwrap()
+        };
+        if left_dest && !left_ready {
+            self.long_load_area(left, a);
+        }
+        if std::env::var_os("ICC_LONGVREG_DBG").is_some() {
+            eprintln!("LONGVREG {} {:?} left V{} right V{} dest {:?}", self.fname, op, left, right, dv);
+        }
+        self.em.mov_r0_addr(&Dir::V(left));
+        self.em.mov_r1_addr(&Dir::V(right));
+        self.rt(routine);
+        let res = if op == BOp::Mod { right } else { left };
+        if dv.is_none() {
+            for k in 0..4 {
+                self.em.mov_r_dir(rr(k), &Dir::V(res + k));
+            }
+        }
+        while let Some(t) = tmps.pop() {
+            self.tmp_free(t);
+        }
+        true
+    }
+
+    /// `x = a op b` and `x op= b` (`*`, `/`, `%`) for a 32-bit local `x` in virtual registers:
+    /// `long_area_op` with `x` as the area of the result.
+    fn long_area_assign(&mut self, op: Option<BOp>, l: &Expr, r: &Expr, want: bool) -> bool {
+        let EK::Local(x) = l.k else { return false };
+        if self.long_vreg(l).is_none() || self.size(&r.ty) != 4 {
+            return false;
+        }
+        let (op, a, b, signed) = match op {
+            Some(op) => (op, l, r, self.signed(&r.ty)),
+            None => {
+                let mut r = r;
+                while let EK::Cast(y) = &r.k {
+                    if self.size(&y.ty) != 4 || !self.u.types.is_integer(&y.ty) || !self.u.types.is_integer(&r.ty) {
+                        break;
+                    }
+                    r = y;
+                }
+                match &r.k {
+                    EK::Bin(op, a, b) => (*op, &**a, &**b, self.signed(&r.ty)),
+                    _ => return false,
+                }
+            }
+        };
+        // Powers of two and promoted bytes have shorter forms in `gen_bin`.
+        if const_of(b).is_some_and(|c| c > 0 && c & (c - 1) == 0)
+            || (matches!(op, BOp::Div | BOp::Mod) && self.narrow_arith_pair(a, b).is_some())
+            || !self.long_area_op(op, a, b, signed, Some(x))
+        {
+            return false;
+        }
+        if want {
+            let v = self.long_vreg(l).unwrap();
+            for k in 0..4 {
+                self.em.mov_r_dir(rr(k), &Dir::V(v + k));
+            }
+        }
+        true
+    }
+
+    /// A new temporary of four virtual registers holding the 32-bit integer `e`. The caller has
+    /// checked that four virtual registers are free; `e` is evaluated first.
+    fn long_temp_area(&mut self, e: &Expr) -> Tmp {
+        let simple = (const_of(e).is_some() && std::env::var_os("ICC_LONGVREG_IMM").is_some())
+            || self.long_vreg(e).is_some()
+            || self.long_operand_ok(e);
+        if !simple {
+            self.gen(e);
+            return self.tmp_save(4);
+        }
+        let t = self.tmp_alloc(4);
+        self.long_load_area(t.v.unwrap(), e);
+        t
+    }
+
+    /// Four virtual registers from `area` := the 32-bit integer `e`.
+    fn long_load_area(&mut self, area: u32, e: &Expr) {
+        if let Some(c) = const_of(e) {
+            if std::env::var_os("ICC_LONGVREG_IMM").is_some() {
+                let mut a_zero = false;
+                for k in 0..4u32 {
+                    let byte = (c >> (8 * k)) & 0xff;
+                    if byte == 0 {
+                        if !a_zero {
+                            self.em.clr_a();
+                            a_zero = true;
+                        }
+                        self.em.mov_dir_a(&Dir::V(area + k));
+                    } else {
+                        self.em.mov_dir_imm(&Dir::V(area + k), byte);
+                    }
+                }
+                return;
+            }
+        }
+        if let Some(v) = self.long_vreg(e) {
+            if v != area {
+                for k in 0..4 {
+                    self.em.mov_dir_dir(&Dir::V(area + k), &Dir::V(v + k));
+                }
+            }
+            return;
+        }
+        if self.long_operand_ok(e) {
+            self.long_operand(e);
+            self.em.mov_r0_addr(&Dir::V(area));
+            self.rt("?L_MOV_X");
+            return;
+        }
+        self.gen(e);
+        for k in 0..4 {
+            self.em.mov_dir_r(&Dir::V(area + k), rr(k));
+        }
     }
 
     fn load_long_const(&mut self, v: i64) {

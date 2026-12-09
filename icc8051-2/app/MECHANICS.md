@@ -93,7 +93,8 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
 ## What this rebuild does differently
 - **Generated code is optimised, but not with IAR's exact choices.** Like the original, scalar
   locals and parameters whose address is never taken live in the virtual registers ?V0..
-  (the most used first, up to nr_virtual_regs − 6 bytes); char arithmetic and comparisons are
+  (the most used first, up to nr_virtual_regs − 4 bytes, − 8 in functions with a 32-bit
+  multiply, divide or remainder that needs two IDATA areas); char arithmetic and comparisons are
   done at 8 bits when C allows it; `x op= c` works at the width of x; constants and register
   variables are loaded straight into argument registers; pointers held in registers load DPTR
   directly; a peephole pass removes back-and-forth moves and jumps over jumps. IAR's
@@ -162,8 +163,8 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
   `iar_long.s51:895-967` delegates signed long division to that routine and to `?L_NEG`/`?L_NEG_R1`
   (`iar_long.s51:1078-1096,1207-1225`), none of which names R6/R7; and the whole multiply body
   (`iar_long.s51:97-271`) preserves them while saving/restoring its R2/R3 temporaries. `?L_MOV_X`
-  also preserves them (`iar_long.s51:6634-6649`) but is not admitted because this generator does
-  not emit it. Other runtimes remain barriers.
+  also preserves them (`iar_long.s51:6634-6649`); it is admitted, with `?L_MUL8`, by the 32-bit
+  operations on virtual registers below (`ICC_NOLONGVREG`). Other runtimes remain barriers.
   With the extension enabled, `call_info` describes the three long routines as reading R0/R1 and
   the IDATA operands and changing A, B, C, R0/R1 and those operands. Since a call does not encode
   which virtual registers R0/R1 address, all VREGS are conservatively read and overwritten; R2..R7
@@ -221,6 +222,61 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
   in place (`MOV DPTR,#__Constant_x / MOV R0,#?Vn / LCALL ?L_ADD_X`, `?UL_GE_X`...), with
   the shared constants in XDATA_ROM_C. On Z-Stack this is about neutral in size (the
   constants live in flash too).
+- **32-bit multiply, divide and remainder on virtual registers** (`ICC_NOLONGVREG` disables
+  all of it; `gen.rs` `long_area_op`, `long_area_assign`, `long_temp_area`, `long_load_area`).
+  The original computes these in IDATA areas of four virtual registers (`osal_ConvertUTCTime`,
+  `_ltoa`, `halSleep`): `MOV ?V0,?V4..` or `MOV ?V0,R2..` for the left operand,
+  `MOV DPTR,#__Constant_15180 / MOV R0,#?V8 / LCALL ?L_MOV_X` for a constant, then
+  `MOV R0,#?V0 / MOV R1,#?V8 / LCALL ?UL_DIV_MOD`, reading back only the bytes it needs. The old
+  path here loaded both operands into R2..R5 and a temporary, and unless eight virtual registers
+  were free pushed all eight bytes onto the hardware stack, computed R0/R1 from SP, read the
+  result through `@R0` and restored SP (about 40 bytes more per operation). Conventions, from
+  `iar_long.s51` (CLib `cl-pli-blxd-1e16x01`): `?L_MUL` (R0 → destination LSB, R1 → source LSB)
+  leaves the product in the destination, only reads the source and saves/restores R2/R3; A, B,
+  C, R0, R1 change. `?L_MUL8` multiplies the long at R0 by the byte in R1: A, B, C and R0
+  change, R1..R7 do not. `?UL_DIV_MOD` (R0 → dividend, R1 → divisor) leaves the quotient at
+  @R0 and the remainder at @R1, pushes and restores R4..R7, restores R0/R1; `?L_DIV_MOD` adds the
+  sign handling with `?L_NEG`/`?L_NEG_R1` on the same areas. `?L_MOV_X` copies four bytes from
+  XDATA at DPTR to IDATA at R0: A, R0 and DPTR change, nothing else. The forms:
+  - `a op b` as an expression (`gen_bin`, 32-bit integer, not a power of two): one temporary area
+    for the left operand and one for the right; a 32-bit local in virtual registers is the
+    right area of `?L_MUL` as it is (the product is commutative, so it is swapped there). Each
+    operand is evaluated before its area is taken, so nested operations (`(day % 3600) / 60`)
+    find room. Constants come from the shared `__Constant_x` through `?L_MOV_X` (like the
+    original), static XDATA objects through `?L_MOV_X` from their address, 32-bit locals with
+    four `MOV ?Vt,?Vx`, anything else through R2..R5. The result is read into R2..R5.
+  - `x = a op b`, `x op= b` and `u32 x = a op b;` with `x` a 32-bit local in virtual registers:
+    `x` is the result area (left for `*` and `/`, right for `%`) and is loaded last, after the
+    operand in the other area has been read, so `x` may appear on either side.
+  - a byte constant 1..255 in a product: `MOV R0,#area / MOV R1,#c / LCALL ?L_MUL8`, one area
+    (the original does not use it in GenericApp; it is in the same library).
+  - functions with a 32-bit `*` (not by a byte constant), `/` or `%` that needs two areas keep
+    eight virtual registers for temporaries instead of four (`ICC_LONGVREG_RESERVE`, default 8);
+    in GenericApp this moves 2-4 bytes of locals into the XDATA frame in `_ltoa`,
+    `osal_ConvertUTCSecs` and `APSME_TCLinkKeyLoad`, all three still smaller overall. Without room
+    for the areas the old path stays.
+  `call_info` describes `?L_MOV_X` and `?L_MUL8` like the other long routines (R0/R1/DPTR read,
+  all virtual registers conservatively read and overwritten, R1..R7 kept); both are admitted
+  to `keeps_r67`. The post-pass allocator already blocks the four bytes behind `MOV R0/R1,#?Vn`.
+  The outliner may now move `LCALL ?L_MUL`, `?L_MUL8`, `?UL_DIV_MOD`, `?L_DIV_MOD` and `?L_MOV_X`
+  into shared subroutines (leaf routines that only use R0/R1/DPTR and their own pushes, never
+  the return address). Measured on GenericApp (82 modules, `-Ohz`): module total 135,637 →
+  135,168 (−469); variants: constants as immediates (`ICC_LONGVREG_IMM`, `CLR A`/`MOV ?V,A` for
+  zero bytes) +27 against `?L_MOV_X`, without moving the calls in the outliner
+  (`ICC_LONGVREG_NOMOVE`) +59, without `?L_MUL8` (`ICC_LONGVREG_NOMUL8`) +63, reserve 4
+  instead of 8 +221, 6 +62, 12 +34. Link: GenericApp 233,749 →
+  233,527 CODE bytes (−222), CONST 703 → 715 (+12: three more shared constants); MyApp
+  233,527 → 233,471 (−56), CONST 377 → 381; DATA (32) and IDATA (192) unchanged in both maps:
+  the areas are virtual registers that exist anyway, and the old path's 8 bytes of hardware
+  stack per operation are gone (a few functions save one or two more virtual registers on the
+  XDATA stack, others fewer). Per function: `_ltoa` 766 → 582 (original 572),
+  `osal_ConvertUTCSecs` 497 → 337 (295), `osal_ConvertUTCTime` 494 → 416 (448), `halSleep`
+  495 → 436 (317), `APSME_TCLinkKeyLoad` 541 → 506 (531). The link gains are smaller than the
+  module gains because `osal_ConvertUTC*` and `halSleep` are not linked in either project and
+  `_ltoa` only in GenericApp. `longvreg.c` tests expressions, all `x = a op b`/`x op= b` shapes
+  (x on the left, on the right, on both sides, constant on the left, value used), nested
+  operations, values living across calls, crowded functions that fall back to the old path,
+  signed division with negative operands and the edge values 0, 1, 2^31, 2^32-1.
 - The portable xlink writes the CONST segments (XDATA_ROM_C) into `-Ointel-extended,(XDATA)`:
   the differential tests now see the constants in xdata.
 - **Recoloring** (`opt::recolor`, opt-in `ICC_RECOLOR_EARLY`): webs of R0..R5 that only

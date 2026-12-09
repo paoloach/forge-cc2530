@@ -271,6 +271,19 @@ fn call_info(target: &str) -> Info {
             let d = A | B | C | reg(0) | reg(1) | VREGS;
             Info { uses: reg(0) | reg(1) | VREGS, defs: d, clob: d, pure: false, stop: false }
         }
+        // Copy four bytes from XDATA at DPTR to IDATA at R0 (`iar_long.s51`): A, R0 and DPTR
+        // change, nothing else. The IDATA bytes are not encoded in the call: conservatively
+        // read and overwrite all virtual registers, like the routines above.
+        "?L_MOV_X" if long_vreg_runtime() => {
+            let d = A | reg(0) | DPTR | VREGS;
+            Info { uses: reg(0) | DPTR | VREGS, defs: d, clob: d, pure: false, stop: false }
+        }
+        // Multiply the IDATA long at R0 by the byte in R1 (`iar_long.s51`): A, B, the carry
+        // and R0 change; R1..R7 do not.
+        "?L_MUL8" if long_vreg_runtime() => {
+            let d = A | B | C | reg(0) | VREGS;
+            Info { uses: reg(0) | reg(1) | VREGS, defs: d, clob: d, pure: false, stop: false }
+        }
         // A call through DPTR: like a call of a C function.
         "?CALL_IND" => Info { uses: params | DPTR, defs: scratch, clob: scratch | DPTR, pure: false, stop: false },
         _ => OPAQUE,
@@ -662,11 +675,17 @@ fn extended_r67_runtime(target: &str) -> bool {
         && matches!(target, "?US_DIV_MOD" | "?S_DIV_MOD" | "?UL_DIV_MOD" | "?L_DIV_MOD" | "?L_MUL")
 }
 
+/// `?L_MOV_X`, emitted by the 32-bit operations on virtual registers (`ICC_NOLONGVREG` off).
+pub fn long_vreg_runtime() -> bool {
+    std::env::var_os("ICC_NOLONGVREG").is_none()
+}
+
 /// Runtime routines that leave R6 and R7 alone.
 fn keeps_r67(target: &str) -> bool {
     matches!(target, "?XSTACK_DISP0_8" | "?ALLOC_XSTACK8" | "?DEALLOC_XSTACK8" | "?XLOAD_R2345" | "?XSTORE_R2345" | "?BANKED_ENTER_XDATA" | "?FUNC_ENTER_XDATA" | "?INTERRUPT_ENTER_XSP" | "?UC_SWITCH_SPARSE")
         || target.starts_with("?PUSH_XSTACK_I")
         || extended_r67_runtime(target)
+        || (matches!(target, "?L_MOV_X" | "?L_MUL8") && long_vreg_runtime())
 }
 
 /// Keep the two most used virtual-register bytes in R6 and R7 instead, as the original does:

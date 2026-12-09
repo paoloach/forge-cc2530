@@ -84,6 +84,11 @@ fn movable(it: &Item) -> bool {
                 || ops.starts_with("`??")
                 || ops.starts_with("?PUSH_XSTACK_I")
                 || matches!(ops.as_str(), "?XSTACK_DISP0_8" | "?XSTACK_DISP100_8" | "?XSTACK_DISP101_8" | "?XSTACK_DISP102_8" | "?ALLOC_XSTACK8" | "?DEALLOC_XSTACK8" | "?XLOAD_R2345" | "?XSTORE_R2345")
+                // The IDATA long runtimes take their operands from R0/R1 and DPTR only and
+                // do not look at the return address (`iar_long.s51`).
+                || (matches!(ops.as_str(), "?L_MUL" | "?L_MUL8" | "?UL_DIV_MOD" | "?L_DIV_MOD" | "?L_MOV_X")
+                    && crate::opt::long_vreg_runtime()
+                    && std::env::var_os("ICC_LONGVREG_NOMOVE").is_none())
         }
         // Anything touching SP (direct 0x81).
         _ => !ops.split(',').any(|o| o == "SP") && !bytes.is_empty(),
