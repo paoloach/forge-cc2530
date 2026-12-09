@@ -96,7 +96,7 @@ fn movable(it: &Item) -> bool {
 }
 
 /// Items inside a `DJNZ R0,$-n` loop: their sizes are baked into the jump.
-fn in_loops(items: &[Item]) -> Vec<bool> {
+pub(crate) fn in_loops(items: &[Item]) -> Vec<bool> {
     let mut v = vec![false; items.len()];
     for (i, it) in items.iter().enumerate() {
         if let Item::Ins { mnem, bytes, .. } = it {

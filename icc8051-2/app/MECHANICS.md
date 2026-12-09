@@ -277,6 +277,52 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
   (x on the left, on the right, on both sides, constant on the left, value used), nested
   operations, values living across calls, crowded functions that fall back to the old path,
   signed division with negative operands and the edge values 0, 1, 2^31, 2^32-1.
+- **Instructions that do nothing** (`opt::noops`, inside the `optimize` loop so that `redundant`,
+  `dead` and `coalesce` clean up after it; `ICC_NOPEEPNOOP` disables it). Rules:
+  - `ORL A,#0`, `XRL A,#0`, `ANL A,#0xFF` (immediate without relocation) are removed: A, C, AC and
+    OV are unchanged, and the parity flag P is not a stored flag but the parity of A, recomputed
+    by the hardware every cycle, so it cannot change either (and the generated code never reads
+    PSW). Origin: `branch` in `gen.rs` (the fallback `_ =>` arm, `gen(e)` then `MOV A,R2 /
+    ORL A,R3`) for `if (events & 1)` with a 16-bit `events`: the high byte of the AND is the
+    constant 0 in R3, `coalesce` folds `MOV R3,#0 ... ORL A,R3` into `ORL A,#0`, leaving
+    `MOV A,R6 / ANL A,#1 / ORL A,#0 / JZ` (44 of the 57 follow an `ANL`). The others come from
+    byte-wise operations with an identity byte that went through a register (`XRL` in equality
+    tests, `ANL A,#0xFF` in casts/masks such as `& 0x0000FF00`).
+  - `ADD A,#0` (16/32-bit additions of a constant whose low byte is 0, `x + 0x8000`, `l + 0x10000`):
+    removed when C is dead after it; when C is live and its next reader in the same basic block is
+    an `ADDC` (nothing in between clobbering C), the `ADD` goes and that `ADDC` becomes the
+    `ADD` with the same source (same result and flags, C being 0), which chains (`ADD #0 / ADDC #0
+    / ADDC #1` becomes `ADD #1`); otherwise it becomes `CLR C` (1 byte instead of 2). AC/OV are
+    never read by the generated code; functions with inline assembly are skipped for this rule.
+  - `PUSH A ... POP A` with nothing in between that changes A, accesses memory (the stack pointer
+    is a memory direct, so anything not `pure` stops the scan, except `MOVX @DPTR,A`), calls,
+    jumps or is a label: both are removed (the byte left above SP is dead). Origin: the 16-bit
+    division/remainder in `bin_tmp_acc` (`gen.rs`, `MOV A,hi / PUSH A / MOV A,lo / MOV R0,A /
+    POP A / MOV R1,A / LCALL ?US_DIV_MOD`): with virtual-register operands `coalesce` makes the
+    middle `MOV R0,?Vn` and leaves the pair; and the one-byte generic load (`?C_GPTR_LOAD / PUSH
+    A / POP A`). When the operands were moved to R6/R7 the middle is `MOV A,R6 / MOV R0,A` and the
+    pair stays. Loading R0 then R1 in the generator instead (correct, since the operands are R0/R1
+    or virtual registers) was measured: modules +3, GenericApp link +3, MyApp link +2 against the
+    peephole alone (cross calls), so the generator is unchanged.
+  Items inside `DJNZ` loops are never touched (`outline::in_loops`). Measured on GenericApp
+  (82 modules, `-Ohz`): the 57 `ORL A,#0`, 40 `ADD A,#0`, 13 `XRL A,#0`, 20 `ANL A,#0xFF` are gone, and the
+  listings' `PUSH A` fall from 146 to 131 (the 9 adjacent `PUSH A / POP A` included); module total 135,168 →
+  134,719 (−449). Link: GenericApp 233,527 → 233,154 CODE bytes (−373), MyApp 233,471 → 233,116
+  (−355); CONST, DATA and IDATA unchanged; no errors or warnings. Per function: `osal_build_uint32`
+  177 → 136, `osal_ConvertUTCSecs` 337 → 327 (original 295), `_ltoa` 582 → 576, `_itoa`
+  185 → 180, `osal_ConvertUTCTime` 416 → 419 (outliner noise). With the switch the module total
+  and both links are byte-for-byte the previous figures. `peepnoop.c` tests `(x & 3) != 0` and
+  single-bit tests on 16-bit values, `x + 0x8000`, `x + 0x100`, `x - 0x200`, `| ^ &` with identity
+  bytes, `l + 0x10000`, 16-bit division/remainder and a one-byte generic load.
+  What remains in `osal_ConvertUTCSecs` (327 vs 295): the fixed reserve of eight virtual registers
+  for long temporaries pushes `seconds` (4 bytes) to the XSTACK frame (`?XSTORE_R2345` /
+  `?XLOAD`), the 32-bit additions are inline `ADD/ADDC` chains where the original calls
+  `?L_ADD` on IDATA areas, argument shuffles of the generator (`MOV ?V5,R2 / MOV R2,?V4 /
+  MOV R1,?V5` for `monthLength(IsLeapYear(..), month)`: the first argument is computed in R2,
+  saved, and moved to R1 after the second), `--year` computed in R2/R3 and copied to `?V0/?V1`,
+  and the original keeps `year` in R4/R5 across `?US_DIV_MOD` (which preserves them). Also seen:
+  `MOV R2,0x6 / MOV 0x0,R2` (R0 := R6 through R2, 20 in GenericApp): `build_mov` has no
+  register-to-register form, though `MOV R0,0x6` (bank 0, as elsewhere) would do it in 2 bytes.
 - The portable xlink writes the CONST segments (XDATA_ROM_C) into `-Ointel-extended,(XDATA)`:
   the differential tests now see the constants in xdata.
 - **Recoloring** (`opt::recolor`, opt-in `ICC_RECOLOR_EARLY`): webs of R0..R5 that only

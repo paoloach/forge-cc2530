@@ -1997,12 +1997,127 @@ pub fn dptr_step(items: &mut Vec<Item>) {
     }
 }
 
+/// Instructions that do nothing (`ICC_NOPEEPNOOP` disables the pass):
+/// - `ORL A,#0`, `XRL A,#0`, `ANL A,#0xFF`: A, C, AC and OV stay as they are, and the parity
+///   flag P is computed by the hardware from A at every cycle, so nothing else changes. They
+///   come from copies folded into `ORL A,Rn` (the zero high byte of `events & 1` tested as an
+///   int) and from byte-wise operations with a constant whose byte is the identity;
+/// - `ADD A,#0`: A is unchanged, C is cleared (AC and OV too: the generated code never reads
+///   them, and functions with inline assembly are left alone). Removed when C is dead; when the
+///   next reader of C in the same block is an `ADDC` (16-bit additions of a constant whose low
+///   byte is 0) that `ADDC` becomes an `ADD`; otherwise it becomes `CLR C` (one byte);
+/// - `PUSH A ... POP A` with nothing in between that changes A, reads or writes memory (the
+///   stack pointer is a memory direct), pushes, pops, calls or jumps: both go. The byte the
+///   `PUSH` wrote above the stack pointer is garbage once popped. The 16-bit division (dividend
+///   high byte saved around the load of R0) and the one-byte generic load leave these.
+/// Items inside `DJNZ` loops are left alone (the loop distance is baked into the jump).
+fn noops(items: &mut Vec<Item>) -> bool {
+    if std::env::var_os("ICC_NOPEEPNOOP").is_some() {
+        return false;
+    }
+    let f = analyze(items);
+    let loops = crate::outline::in_loops(items);
+    let asm = items.iter().any(|it| matches!(it, Item::Ins { comment: Some(c), .. } if c.is_empty()));
+    let n = items.len();
+    let plain = |i: usize| -> Option<&[u8]> {
+        match &items[i] {
+            Item::Ins { bytes, relocs, comment: None, .. } if relocs.is_empty() && !loops[i] => Some(bytes.as_slice()),
+            _ => None,
+        }
+    };
+    let mut drop = vec![false; n];
+    let mut repl: Vec<(usize, Item)> = Vec::new();
+    let mut i = 0;
+    while i < n {
+        let Some(b) = plain(i) else {
+            i += 1;
+            continue;
+        };
+        match b {
+            [0x44, 0] | [0x64, 0] | [0x54, 0xFF] => drop[i] = true,
+            [0x24, 0] if !asm => {
+                if f.live_out[i] & C == 0 {
+                    drop[i] = true;
+                } else {
+                    // The next reader of C, in the same block.
+                    let mut j = i + 1;
+                    let mut addc = None;
+                    while j < n {
+                        match &items[j] {
+                            Item::Line(_) | Item::Comment(_) => {}
+                            Item::Ins { .. } if !f.leader[j] => {
+                                let x = &f.info[j];
+                                if x.uses & C != 0 {
+                                    if let (Some((0x30, _, s)), false) = (as_alu(&items[j]), loops[j]) {
+                                        addc = build_alu(0x20, "ADD", &s);
+                                    }
+                                    break;
+                                }
+                                if x.clob & C != 0 || x.stop {
+                                    break;
+                                }
+                            }
+                            _ => break,
+                        }
+                        j += 1;
+                    }
+                    match addc {
+                        Some(it) => {
+                            drop[i] = true;
+                            repl.push((j, it));
+                        }
+                        None => repl.push((i, ins("CLR", "C".into(), vec![0xC3], vec![]))),
+                    }
+                }
+            }
+            [0xC0, 0xE0] => {
+                let mut j = i + 1;
+                while j < n {
+                    match &items[j] {
+                        Item::Line(_) | Item::Comment(_) => {}
+                        Item::Ins { bytes, .. } if !f.leader[j] && !loops[j] => {
+                            if plain(j) == Some(&[0xD0, 0xE0]) {
+                                drop[i] = true;
+                                drop[j] = true;
+                                break;
+                            }
+                            let x = &f.info[j];
+                            // `MOVX @DPTR,A` writes XDATA, not the stack.
+                            let movx_out = bytes[..] == [0xF0];
+                            if (!x.pure && !movx_out) || x.stop || x.clob & A != 0 {
+                                break;
+                            }
+                        }
+                        _ => break,
+                    }
+                    j += 1;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if !drop.iter().any(|&d| d) && repl.is_empty() {
+        return false;
+    }
+    for (j, it) in repl {
+        items[j] = it;
+    }
+    let mut k = 0;
+    items.retain(|_| {
+        k += 1;
+        !drop[k - 1]
+    });
+    true
+}
+
 pub fn optimize(items: &mut Vec<Item>) -> Vec<&'static str> {
     let _ = (REGS, VREGS);
     for _ in 0..8 {
         let mut changed = redundant(items);
         changed |= dead(items);
         changed |= coalesce(items);
+        changed |= noops(items);
         if !changed {
             break;
         }

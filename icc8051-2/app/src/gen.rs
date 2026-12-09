@@ -2068,6 +2068,10 @@ impl<'a> Gen<'a> {
                             self.em.mov_r_dir(2, &B);
                         }
                     } else {
+                        // The high byte is saved around the load of R0: with virtual
+                        // registers `opt::noops` drops the PUSH/POP pair. Loading R0 first and
+                        // then R1 (always correct: ops[0] is R0 or a virtual register) was
+                        // measured 2-3 bytes worse at link (cross calls).
                         self.mov_a_op(ops[1]);
                         self.em.push(&ACC);
                         self.mov_a_op(ops[0]);
