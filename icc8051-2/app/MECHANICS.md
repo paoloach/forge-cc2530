@@ -93,8 +93,9 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
 ## What this rebuild does differently
 - **Generated code is optimised, but not with IAR's exact choices.** Like the original, scalar
   locals and parameters whose address is never taken live in the virtual registers ?V0..
-  (the most used first, up to nr_virtual_regs − 4 bytes, − 8 in functions with a 32-bit
-  multiply, divide or remainder that needs two IDATA areas); char arithmetic and comparisons are
+  (the most used first, up to nr_virtual_regs − 4 bytes; in functions with a 32-bit multiply,
+  divide or remainder that needs two IDATA areas the locals live at such an operation get at most
+  nr_virtual_regs − 8, see "32-bit areas placed by lifetime" below); char arithmetic and comparisons are
   done at 8 bits when C allows it; `x op= c` works at the width of x; constants and register
   variables are loaded straight into argument registers; pointers held in registers load DPTR
   directly; a peephole pass removes back-and-forth moves and jumps over jumps. IAR's
@@ -250,11 +251,12 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
     operand in the other area has been read, so `x` may appear on either side.
   - a byte constant 1..255 in a product: `MOV R0,#area / MOV R1,#c / LCALL ?L_MUL8`, one area
     (the original does not use it in GenericApp; it is in the same library).
-  - functions with a 32-bit `*` (not by a byte constant), `/` or `%` that needs two areas keep
+  - functions with a 32-bit `*` (not by a byte constant), `/` or `%` that needs two areas kept
     eight virtual registers for temporaries instead of four (`ICC_LONGVREG_RESERVE`, default 8);
-    in GenericApp this moves 2-4 bytes of locals into the XDATA frame in `_ltoa`,
-    `osal_ConvertUTCSecs` and `APSME_TCLinkKeyLoad`, all three still smaller overall. Without room
-    for the areas the old path stays.
+    in GenericApp this moved 2-4 bytes of locals into the XDATA frame in `_ltoa`,
+    `osal_ConvertUTCSecs` and `APSME_TCLinkKeyLoad`. This fixed reserve now applies only with
+    `ICC_NOLONGAREA` and in unoptimized functions: the areas are placed by the lifetimes of the
+    locals instead (next items). Without room for the areas the old path stays.
   `call_info` describes `?L_MOV_X` and `?L_MUL8` like the other long routines (R0/R1/DPTR read,
   all virtual registers conservatively read and overwritten, R1..R7 kept); both are admitted
   to `keeps_r67`. The post-pass allocator already blocks the four bytes behind `MOV R0/R1,#?Vn`.
@@ -314,15 +316,107 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
   and both links are byte-for-byte the previous figures. `peepnoop.c` tests `(x & 3) != 0` and
   single-bit tests on 16-bit values, `x + 0x8000`, `x + 0x100`, `x - 0x200`, `| ^ &` with identity
   bytes, `l + 0x10000`, 16-bit division/remainder and a one-byte generic load.
-  What remains in `osal_ConvertUTCSecs` (327 vs 295): the fixed reserve of eight virtual registers
-  for long temporaries pushes `seconds` (4 bytes) to the XSTACK frame (`?XSTORE_R2345` /
-  `?XLOAD`), the 32-bit additions are inline `ADD/ADDC` chains where the original calls
-  `?L_ADD` on IDATA areas, argument shuffles of the generator (`MOV ?V5,R2 / MOV R2,?V4 /
+  What remained in `osal_ConvertUTCSecs` (327 vs 295): the fixed reserve of eight virtual registers
+  for long temporaries pushed `seconds` (4 bytes) to the XSTACK frame (`?XSTORE_R2345` /
+  `?XLOAD`) and the 32-bit additions were inline `ADD/ADDC` chains where the original calls
+  `?L_ADD` on IDATA areas (both addressed by the next item: 327 → 304); still open: argument
+  shuffles of the generator (`MOV ?V5,R2 / MOV R2,?V4 /
   MOV R1,?V5` for `monthLength(IsLeapYear(..), month)`: the first argument is computed in R2,
   saved, and moved to R1 after the second), `--year` computed in R2/R3 and copied to `?V0/?V1`,
   and the original keeps `year` in R4/R5 across `?US_DIV_MOD` (which preserves them). Also seen:
   `MOV R2,0x6 / MOV 0x0,R2` (R0 := R6 through R2, 20 in GenericApp): `build_mov` has no
   register-to-register form, though `MOV R0,0x6` (bank 0, as elsewhere) would do it in 2 bytes.
+- **32-bit areas placed by lifetime, and `?L_ADD`/`?L_SUB` on areas** (`src/lifetime.rs`; `gen.rs`
+  `area_alloc`, `areas_fit`, `long_eval_area`, `long_add_assign`, `long_add_area`). Two switches:
+  `ICC_NOLONGAREA` turns off the placement by lifetime (back to the fixed reserve of eight),
+  `ICC_NOLONGADD` the additions on areas (with both, the module total and both links are
+  byte-for-byte the previous figures). Like the original (`osal_ConvertUTCSecs`, which keeps
+  `seconds` in `?V4..?V7` for the whole function and uses `?V0..?V3` first for the constant 60 and
+  later for `days`), the temporary areas reuse the virtual registers of locals that are dead where
+  the operation runs, so the long locals stay in virtual registers.
+  - *Lifetimes* (`lifetime.rs`, optimized functions only, so the unoptimized debug locals keep
+    their own registers): every statement of the body gets a position in source order (pre-order);
+    a local lives from the first to the last position that mentions it, parameters from 0 (the
+    prologue). Without backward jumps control only moves forward through the positions, so outside
+    that interval a local is either not yet written or never read again. Loops (`while`, `do`,
+    `for`, whose conditions and steps belong to the loop statement's own position) and backward
+    `goto`s are the backward jumps: an interval that meets a loop is extended over the whole loop,
+    until nothing changes. An inlined body is walked at the position of the statement holding the
+    call (everything it mentions is live there); the generator keeps that position inside it (the
+    plan bodies are clones, not in the position map). A goto to an unknown label or a label
+    defined twice gives no lifetimes (every local live everywhere). `Gen::stmt` sets the current
+    position from the map and restores the enclosing one afterwards.
+  - *Layout* (`function`): the reserve stays four (`ICC_LONGAREA_RESERVE`); the walker also marks
+    the positions of the two-area operations, and the locals live at one of them get at most
+    nr_virtual_regs − 8 bytes (`ICC_LONGAREA_NEED`), the others the usual nr_virtual_regs − 4,
+    chosen by uses as before. The usual order is kept when, at every marked position, the
+    registers not held by live locals still hold two disjoint runs of four; otherwise the locals
+    live at the operations come first, so the dead ones and the top make one block
+    (`ICC_LONGAREA_OPFIRST` forces this order: +19 bytes on the modules).
+  - *Areas* (`area_alloc`): an area may not take the temporaries between the locals and `vtop`,
+    the areas held, nor the registers of the locals live at the current statement (all locals
+    without lifetimes). First choice the lowest free area at or above `vtop` (which then moves
+    above it, as before); then the lowest one in registers of dead locals (held in `area_held`,
+    a bit mask); when the areas an operation needs do not fit that way, `areas_fit` retries with
+    the highest free area above `vtop` (held only; `tmp_alloc` and `vreg_room` step around held
+    areas, so ordinary temporaries never land on them). `areas_fit` simulates the allocations
+    and undoes them: the choice depends only on the state, which nested operations restore when
+    they end, so the real allocations find the same areas; `long_need` adds what an operand
+    computed in its area needs, when that fits. The fixed reserve (`ICC_NOLONGAREA`) is the old
+    stack of temporaries. Taking dead locals first (`ICC_LONGAREA_DEADFIRST`) costs +52: the
+    borrowed registers are address-taken (`MOV R0,#?Vn`) and the post-pass allocator then leaves
+    those locals in `?Vn`.
+  - When the other operand does not read it, the destination area is loaded first (the order of
+    the plain expression), not last (`ICC_LONGAREA_DESTLAST` keeps the old order: +24).
+  - `?L_ADD`/`?L_SUB` (`iar_long.s51` of CLib `cl-pli-blxd-1e16x01`, lines 2315 and 2958):
+    R0 → destination LSB, R1 → source LSB; the destination gets the sum (`ADD`/`ADDC`) or the
+    difference (`CLR C`, `SUBB`), the source is only read; A (the MSB of the result), C, R0 and
+    R1 (both end 3 bytes further) change; R2..R7, B and DPTR do not. `?L_ADD_X`, `?L_SUB_X`,
+    `?L_AND_X`, `?L_IOR_X`, `?L_XOR_X` (lines 2418, 3101, 3754, 4611, 5295; `?L_SUB_X` is IDATA −
+    XDATA through `XCH`) take the source from XDATA at DPTR: A, C (untouched by the logic ones),
+    R0 and DPTR change, R1..R7 and B do not. `call_info` describes all seven like the other long
+    routines (R0/R1/DPTR read, all virtual registers conservatively read and overwritten), they
+    are admitted to `keeps_r67`, and the outliner may move their calls. The `_X` family was
+    opaque before (the `ICC_NOLONGRT` path, `x op= c`); describing it alone is worth 25 bytes on
+    the modules (`ICC_LONGADD_NOXINFO` keeps it opaque, in `macBackoffTimerRealign`).
+  - With `?L_ADD` on areas: an operation computed into an area (`long_eval_area`) is done there
+    directly, and a sum or difference with such an operation on a side (`long_chain`) stays
+    there: the chain side first (swapped for `+`), then the other operand through `?L_ADD_X`/
+    `?L_SUB_X` (constants and XDATA objects), as the source in place (a 32-bit local in virtual
+    registers) or through a temporary area and `?L_ADD`/`?L_SUB`. An unsigned byte or word
+    widened to 32 bits is loaded as its bytes then `CLR A` and A into the rest, as the original
+    does. Used for `x = e` and `u32 x = e;` (x a 32-bit local in virtual registers, e such a
+    sum, x not read by e), for `x += e`/`x -= e` when `e` is such a chain or another 32-bit local
+    in virtual registers (`e` evaluated into an area first, then `MOV R0,#x / MOV R1,#area /
+    LCALL ?L_ADD`; narrower operands are converted to the type of x, the same modulo 2^32;
+    constants and XDATA operands keep `?L_ADD_X`), and for the operands of the area operations.
+    Doing it for every `x += e` (`ICC_LONGADD_ALL`) costs +5; in expressions whose value goes to
+    R2..R5 the sum stays inline (no gain expected: the result has to be read out anyway).
+  Measured on GenericApp (82 modules, `-Ohz`): module total 134,719 → 134,653 (−66); placement by
+  lifetime alone 134,694 (−25), additions on areas alone 134,710 (−9). Variants: reserve 6
+  +23, reserve 8 +45, the others above. A first version that packed the locals as before (by
+  uses, reserve four) lost 153: in `_ltoa` the dead locals left no contiguous room and four
+  operations fell back to the hardware-stack path (576 → 751); taking the highest free area
+  always lost 24 against the hybrid. Link: GenericApp 233,154 → 233,142 CODE bytes (−12; lifetime
+  alone −8, additions alone +12), MyApp 233,116 → 233,114 (−2; +2 and 0); CONST (715, 381), DATA
+  (32) and IDATA (192) unchanged; no errors or warnings. The link gains are smaller because
+  `osal_ConvertUTC*` and `macBackoffTimerRealign` are not linked (the linked part of `OSAL_Clock`
+  grows by 5 through the module's shared subroutines). Per function: `osal_ConvertUTCSecs`
+  327 → 304 (original 295; `seconds` now stays in `?V4..?V7`, no XDATA frame, the three
+  additions use `?L_ADD`),
+  `macBackoffTimerRealign` 321 → 296, `APSME_TCLinkKeySync` 369 → 356, `APSME_TCLinkKeyLoad`
+  506 → 497 (531), `_ltoa` 576 and `halSleep` 436 unchanged, `osal_ConvertUTCTime` 419 → 479
+  but only by the outliner moving shared code into its own subroutines (`OSAL_Clock` falls from
+  1,397 to 1,372). `longarea.c` tests long locals live across the operations while short-lived
+  locals die, sums and differences around operations (chain on either side, x read by e,
+  constants and XDATA operands, byte constants), `x += e`/`x -= e` with bytes, words, locals,
+  x read by e and the value used, signed operands, loops whose locals are read before they are
+  written in the next iteration, a backward `goto`, `switch`, an inlined callee with its own
+  long locals, values across calls and crowded functions that fall back. The differential fuzzer
+  rarely produces these shapes (`?L_ADD`/`?L_SUB` in 5 of 800 programs), so
+  `tools/gen_longarea.py <seed>` generates random tests of long locals, area operations and
+  `+=`/`-=` chains (125 generated tests pass against the reference, besides the 33 regression
+  tests and 1,600 fuzz programs, seeds 60000 and 64000).
 - The portable xlink writes the CONST segments (XDATA_ROM_C) into `-Ointel-extended,(XDATA)`:
   the differential tests now see the constants in xdata.
 - **Recoloring** (`opt::recolor`, opt-in `ICC_RECOLOR_EARLY`): webs of R0..R5 that only

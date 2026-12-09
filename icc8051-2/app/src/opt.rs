@@ -284,6 +284,18 @@ fn call_info(target: &str) -> Info {
             let d = A | B | C | reg(0) | VREGS;
             Info { uses: reg(0) | reg(1) | VREGS, defs: d, clob: d, pure: false, stop: false }
         }
+        // Add or subtract the IDATA long at R1 to/from the one at R0 (`iar_long.s51`): A, the
+        // carry, R0 and R1 change (both end 3 bytes further); R2..R7, B and DPTR do not.
+        "?L_ADD" | "?L_SUB" if long_add_runtime() => {
+            let d = A | C | reg(0) | reg(1) | VREGS;
+            Info { uses: reg(0) | reg(1) | VREGS, defs: d, clob: d, pure: false, stop: false }
+        }
+        // The IDATA long at R0 op= the XDATA long at DPTR (`iar_long.s51`): A, the carry
+        // (unchanged by AND/IOR/XOR, listed anyway), R0 and DPTR change; R1..R7 and B do not.
+        "?L_ADD_X" | "?L_SUB_X" | "?L_AND_X" | "?L_IOR_X" | "?L_XOR_X" if long_x_runtime() => {
+            let d = A | C | reg(0) | DPTR | VREGS;
+            Info { uses: reg(0) | DPTR | VREGS, defs: d, clob: d, pure: false, stop: false }
+        }
         // A call through DPTR: like a call of a C function.
         "?CALL_IND" => Info { uses: params | DPTR, defs: scratch, clob: scratch | DPTR, pure: false, stop: false },
         _ => OPAQUE,
@@ -680,12 +692,25 @@ pub fn long_vreg_runtime() -> bool {
     std::env::var_os("ICC_NOLONGVREG").is_none()
 }
 
+/// `?L_ADD`/`?L_SUB` on 32-bit areas (`ICC_NOLONGADD` off).
+pub fn long_add_runtime() -> bool {
+    long_vreg_runtime() && std::env::var_os("ICC_NOLONGADD").is_none()
+}
+
+/// `?L_ADD_X`... described precisely (with `?L_ADD` on areas; `ICC_LONGADD_NOXINFO` keeps them
+/// opaque).
+pub fn long_x_runtime() -> bool {
+    long_add_runtime() && std::env::var_os("ICC_LONGADD_NOXINFO").is_none()
+}
+
 /// Runtime routines that leave R6 and R7 alone.
 fn keeps_r67(target: &str) -> bool {
     matches!(target, "?XSTACK_DISP0_8" | "?ALLOC_XSTACK8" | "?DEALLOC_XSTACK8" | "?XLOAD_R2345" | "?XSTORE_R2345" | "?BANKED_ENTER_XDATA" | "?FUNC_ENTER_XDATA" | "?INTERRUPT_ENTER_XSP" | "?UC_SWITCH_SPARSE")
         || target.starts_with("?PUSH_XSTACK_I")
         || extended_r67_runtime(target)
         || (matches!(target, "?L_MOV_X" | "?L_MUL8") && long_vreg_runtime())
+        || (matches!(target, "?L_ADD" | "?L_SUB") && long_add_runtime())
+        || (matches!(target, "?L_ADD_X" | "?L_SUB_X" | "?L_AND_X" | "?L_IOR_X" | "?L_XOR_X") && long_x_runtime())
 }
 
 /// Keep the two most used virtual-register bytes in R6 and R7 instead, as the original does:

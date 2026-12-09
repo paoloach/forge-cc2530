@@ -16,6 +16,7 @@ mod gen;
 mod gui;
 mod inline;
 mod lex;
+mod lifetime;
 mod merge;
 mod listing;
 mod obj;

@@ -89,6 +89,8 @@ fn movable(it: &Item) -> bool {
                 || (matches!(ops.as_str(), "?L_MUL" | "?L_MUL8" | "?UL_DIV_MOD" | "?L_DIV_MOD" | "?L_MOV_X")
                     && crate::opt::long_vreg_runtime()
                     && std::env::var_os("ICC_LONGVREG_NOMOVE").is_none())
+                || (matches!(ops.as_str(), "?L_ADD" | "?L_SUB") && crate::opt::long_add_runtime())
+                || (matches!(ops.as_str(), "?L_ADD_X" | "?L_SUB_X" | "?L_AND_X" | "?L_IOR_X" | "?L_XOR_X") && crate::opt::long_x_runtime())
         }
         // Anything touching SP (direct 0x81).
         _ => !ops.split(',').any(|o| o == "SP") && !bytes.is_empty(),
