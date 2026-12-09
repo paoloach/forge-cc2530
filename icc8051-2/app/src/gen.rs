@@ -966,7 +966,13 @@ impl<'a> Gen<'a> {
                         at = v;
                     }
                     let table_cost = 7 + 4 * ranges.len() + 3 * singles.len();
-                    let sparse = std::env::var_os("ICC_NOSWITCHSPARSE").is_none() && chain_cost >= table_cost + 8;
+                    // `?UC_SWITCH_SPARSE` (iar_switch.s51) with its inline table: LCALL, range and
+                    // single counts, {first, last, DW label}*, {value, DW label}*, DW default.
+                    // The chain estimate counts every JZ short; the margin of 8 covers the frame a
+                    // leaf function needs once the routine changes DPTR (measured on Z-Stack: 0
+                    // gains 1 byte more, -4 loses on MyApp). The counts are bytes: 256 singles
+                    // would wrap to 0.
+                    let sparse = std::env::var_os("ICC_NOSWITCHSPARSE").is_none() && singles.len() < 256 && chain_cost >= table_cost + 8;
 
                     self.gen(x);
                     self.em.mov_a_r(2);
@@ -3940,7 +3946,8 @@ fn light_frame(items: &mut Vec<Item>, near: bool) -> bool {
         }
         if mnem == "LCALL" || mnem == "LJMP" || mnem == "ACALL" || mnem == "AJMP" {
             let t = ops.trim_matches('`');
-            if t.starts_with('?') && !t.ends_with("::?relay") && t != "?BRET" {
+            // `?UC_SWITCH_SPARSE` changes only A, PSW and DPTR (saved here) and restores R4.
+            if t.starts_with('?') && !t.ends_with("::?relay") && t != "?BRET" && t != "?UC_SWITCH_SPARSE" {
                 return false;
             }
         }

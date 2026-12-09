@@ -196,8 +196,26 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
   zero extension, constants on either side, unsigned masks and negative signed remainders.
 - **Switch on a byte** (`ICC_NOSWITCH8` off): a promoted byte is compared as a byte, case
   values it cannot hold are dropped, cases in ascending order with A stepped by `DEC A` /
-  `ADD A,#-d` and `JZ`, like the original (it switches to `?UC_SWITCH_SPARSE` tables for
-  large switches; not done here).
+  `ADD A,#-d` and `JZ`, like the original.
+- **Sparse byte switches** (`ICC_NOSWITCHSPARSE` disables them): the case values of a byte
+  switch, as unsigned bytes (a signed `-1` is 255), are grouped into ranges of consecutive values
+  with the same target and single values. When the chain estimate (2 for the final jump, 2/3/4
+  for each `JZ` with no step, `DEC A` or `ADD A,#-d`) is at least the table size plus 8, the
+  selector goes in A and `LCALL ?UC_SWITCH_SPARSE` is followed by IAR's inline table
+  (`iar_switch.s51`, CLib `cl-pli-blxd-1e16x01`): `DB nranges`, `{DB first, DB last, DW label}`,
+  `DB nsingles`, `{DB value, DW label}`, `DW default`, ascending, the layout of the original's
+  `zclSerializeData`/`zclAnalogDataType` tables. The routine pops the table address, compares
+  unsigned (`first <= x <= last`, `x == value`), keeps x in R4 (saved and restored), and returns
+  into the label; A, PSW and DPTR change, R0..R7, B and the virtual registers do not.
+  `call_info` describes it that way with `stop`; `obj::switch_sparse_targets` gives its table
+  labels to liveness, reaching definitions (`webs`, `webs_of`) and `prune_unreachable`; the
+  outliner never moves the call (not `movable`) nor the `DB`/`DW` items, and a label after the
+  table is not fallen into. It is admitted to `keeps_r67` and to the light frame (DPTR is
+  saved there). Margin 8 (0 gains one byte more on GenericApp, -4 loses 13 on MyApp; the
+  chain estimate counts every `JZ` short). `switchsparse.c` and the generated
+  `switchsparse2.c` (values computed before the switch and read only behind the table) test it.
+  GenericApp: modules 135,798 → 135,637, link 233,910 → 233,749 CODE bytes; MyApp
+  233,688 → 233,527. 16-bit switches still use the compare chain.
 - **32-bit locals in virtual registers** (`ICC_NOLONGRT` off): `x op= c|g`, `x++`, and
   comparisons with a constant or an xdata object use the runtime routines on the registers
   in place (`MOV DPTR,#__Constant_x / MOV R0,#?Vn / LCALL ?L_ADD_X`, `?UL_GE_X`...), with

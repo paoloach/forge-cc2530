@@ -1338,6 +1338,12 @@ fn webs(items: &[Item], n: u32) -> Vec<Vec<usize>> {
             }
             _ => !(is_code(&items[i]) && infos[i].stop),
         };
+        for target in crate::obj::switch_sparse_targets(items, i) {
+            match labels.get(target) {
+                Some(&t) => preds[t].push(i),
+                None => return Vec::new(),
+            }
+        }
         if fall && i + 1 < len {
             preds[i + 1].push(i);
         }
