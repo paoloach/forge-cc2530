@@ -51,6 +51,22 @@ enum Place {
     Gen,
 }
 
+/// Where the value of an expression is wanted (see `gen_to`).
+#[derive(Clone, Debug)]
+#[allow(dead_code)]
+enum Dst {
+    /// The accumulator R2.. (what `gen` produces).
+    Acc,
+    /// A one-byte value in A.
+    A,
+    /// Specific registers, byte k in `regs[k]` (an argument slot, R1 for a return...).
+    Regs(Vec<u8>),
+    /// Virtual registers ?Vn.. (as many as the size of the expression).
+    V(u32),
+    /// A 16-bit address in DPL/DPH.
+    Dptr,
+}
+
 #[derive(Clone, Copy)]
 enum Opnd {
     R(u8),
@@ -745,6 +761,13 @@ impl<'a> Gen<'a> {
         let mut renumber = !leaf && optimized && std::env::var("ICC_NORENUM").is_err();
         let mut nv = allocated;
         let mut tries = 0;
+        // The exits read only the registers of the return value (G2).
+        let ret_size = match &ft.ret {
+            Ty::Void => Some(0),
+            Ty::Struct(_) => None,
+            t => Some(self.size(t)),
+        };
+        crate::opt::set_ret_size(ret_size);
         let (mut out, saved) = loop {
             let saved = if leaf { 0 } else { nv + if self.isr { 13 } else if self.near { 7 } else { 8 } };
             let mut items = raw.clone();
@@ -858,6 +881,7 @@ impl<'a> Gen<'a> {
             }
         }
         let bare_isr = self.isr && l == 0 && std::env::var("ICC_NOLEAFISR").is_err() && crate::opt::leaf_isr(&mut out);
+        crate::opt::set_ret_size(None);
         if optimized && !leaf && !self.isr && std::env::var("ICC_NOSHARE").is_err() {
             for (stub, frees, saved, leave) in crate::outline::share_leave(&mut out) {
                 self.leaves.insert(stub, (frees, saved, leave));
@@ -1117,8 +1141,7 @@ impl<'a> Gen<'a> {
                     // would wrap to 0.
                     let sparse = std::env::var_os("ICC_NOSWITCHSPARSE").is_none() && singles.len() < 256 && chain_cost >= table_cost + 8;
 
-                    self.gen(x);
-                    self.em.mov_a_r(2);
+                    self.gen_to(x, &Dst::A);
                     if sparse {
                         self.rt("?UC_SWITCH_SPARSE");
                         self.em.items.push(switch_db(ranges.len() as u8));
@@ -1213,9 +1236,8 @@ impl<'a> Gen<'a> {
                     if matches!(e.ty, Ty::Struct(_)) {
                         self.unsupported("returning a struct");
                     } else if e.ty != Ty::Void {
-                        self.gen(e);
                         let n = self.size(&e.ty);
-                        self.acc_to_ret(n);
+                        self.gen_to(e, &Self::ret_dst(n));
                     } else {
                         self.gen_void(e);
                     }
@@ -1242,24 +1264,6 @@ impl<'a> Gen<'a> {
         let x = self.new_label();
         self.user_labels.insert(l.to_string(), x.clone());
         x
-    }
-
-    fn acc_to_ret(&mut self, n: u32) {
-        match n {
-            1 => {
-                self.em.mov_a_r(2);
-                self.em.mov_r_a(1);
-            }
-            3 => {
-                self.em.mov_a_r(2);
-                self.em.mov_r_a(1);
-                self.em.mov_a_r(3);
-                self.em.mov_r_a(2);
-                self.em.mov_a_r(4);
-                self.em.mov_r_a(3);
-            }
-            _ => {}
-        }
     }
 
     fn ret_to_acc(&mut self, n: u32) {
@@ -1290,9 +1294,7 @@ impl<'a> Gen<'a> {
                         continue;
                     }
                 }
-                self.gen(e);
-                let n = self.size(&e.ty);
-                self.store(&Place::Direct(Dir::V(v + off)), n, false);
+                self.gen_to(e, &Dst::V(v + off));
             }
             return;
         }
@@ -1701,6 +1703,153 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// Evaluate `e` into `dst`. This is the entry point that the destination-driven steps
+    /// (G1..G8 in HANDOFF_OTTIMIZZAZIONI.md) specialise; for now it is `gen` into R2.. plus
+    /// exactly the copy each caller used to emit, so the code is unchanged.
+    fn gen_to(&mut self, e: &Expr, dst: &Dst) {
+        if let Dst::Regs(regs) = dst {
+            if regs.len() == 1 && self.byte_join_to(e, regs[0]) {
+                return;
+            }
+            // G2: a call result already in the wanted registers (R1, R1..R3) is not moved.
+            if g2_on() && matches!(e.k, EK::Call(..)) && matches!(Self::ret_dst(self.size(&e.ty)), Dst::Regs(r) if r == *regs) {
+                self.gen_call_to(e, false);
+                return;
+            }
+            // A three-byte `?:` into R1..R3: each arm there, no copy after the join.
+            if let EK::Cond(c, a, b) = &e.k {
+                if g2_on() && regs.len() == 3 && a.ty == e.ty && b.ty == e.ty {
+                    let lelse = self.new_label();
+                    let lend = self.new_label();
+                    self.branch(c, &lelse, false);
+                    self.gen_to(a, dst);
+                    self.em.branch(Cond::Always, &lend);
+                    self.em.label(&lelse);
+                    self.gen_to(b, dst);
+                    self.em.label(&lend);
+                    return;
+                }
+            }
+        }
+        self.gen(e);
+        match dst {
+            Dst::Acc => {}
+            Dst::A => self.em.mov_a_r(2),
+            Dst::Regs(regs) => {
+                // Ascending order: the slots never sit above their source byte in R2...
+                for (k, r) in regs.iter().enumerate() {
+                    let src = rr(k as u32);
+                    if *r != src {
+                        self.em.mov_a_r(src);
+                        self.em.mov_r_a(*r);
+                    }
+                }
+            }
+            Dst::V(v) => {
+                let n = self.size(&e.ty);
+                self.store(&Place::Direct(Dir::V(*v)), n, false);
+            }
+            Dst::Dptr => {
+                self.em.mov_dir_r(&DPL, 2);
+                self.em.mov_dir_r(&DPH, 3);
+            }
+        }
+    }
+
+    /// G2: a one-byte value built on several paths (`?:`, a comparison, `&&`, `||`, `!`) is
+    /// computed straight into register `r`, so that no copy follows the join (the straight-line
+    /// copies are removed by `opt`). `false`: not such an expression, nothing emitted.
+    fn byte_join_to(&mut self, e: &Expr, r: u8) -> bool {
+        if !g2_on() || self.size(&e.ty) != 1 || !self.u.types.is_integer(&e.ty) {
+            return false;
+        }
+        let bool_into = |g: &mut Self, c: Cond, first: i64| {
+            let l1 = g.new_label();
+            let lend = g.new_label();
+            g.em.branch(c, &l1);
+            g.em.mov_r_imm(r, first);
+            g.em.branch(Cond::Always, &lend);
+            g.em.label(&l1);
+            g.em.mov_r_imm(r, 1 - first);
+            g.em.label(&lend);
+        };
+        // A cast to one byte of a 0/1 value keeps it; a cast of `?:` goes into both arms.
+        let mut e = e;
+        while let EK::Cast(x) = &e.k {
+            let int = self.u.types.is_integer(&x.ty);
+            match &x.k {
+                EK::Bin(BOp::LAnd | BOp::LOr | BOp::Eq | BOp::Ne | BOp::Lt | BOp::Gt | BOp::Le | BOp::Ge, ..) | EK::Unary(UOp::Not, _) if int => e = &**x,
+                EK::Cond(c, a, b) if int => {
+                    let arm = |y: &Expr| Expr { k: EK::Cast(Box::new(y.clone())), ty: e.ty.clone(), loc: y.loc };
+                    let ce = Expr { k: EK::Cond(c.clone(), Box::new(arm(a)), Box::new(arm(b))), ty: e.ty.clone(), loc: e.loc };
+                    return self.byte_join_to(&ce, r);
+                }
+                // A byte reinterpreted (not converted to bool, which tests it).
+                EK::Cast(_) if int && self.size(&x.ty) == 1 && x.ty != Ty::Bool && e.ty != Ty::Bool => e = &**x,
+                // Conversion to bool, like `convert`: 1 when any byte is non-zero.
+                _ if e.ty == Ty::Bool && x.ty != Ty::Bool && (int || matches!(x.ty, Ty::Ptr(..))) => {
+                    self.gen(x);
+                    self.em.mov_a_r(2);
+                    for k in 1..self.size(&x.ty) {
+                        self.em.alu_r(Alu::Orl, rr(k));
+                    }
+                    bool_into(self, Cond::NZ, 0);
+                    return true;
+                }
+                _ => return false,
+            }
+        }
+        match &e.k {
+            EK::Cond(c, a, b) => {
+                let lelse = self.new_label();
+                let lend = self.new_label();
+                self.branch(c, &lelse, false);
+                self.gen_to(a, &Dst::Regs(vec![r]));
+                self.em.branch(Cond::Always, &lend);
+                self.em.label(&lelse);
+                self.gen_to(b, &Dst::Regs(vec![r]));
+                self.em.label(&lend);
+            }
+            EK::Bin(op @ (BOp::Eq | BOp::Ne | BOp::Lt | BOp::Gt | BOp::Le | BOp::Ge), a, b) => {
+                let c = self.compare(*op, a, b);
+                bool_into(self, c, 0);
+            }
+            // Like `gen_bin`: false jumps, true falls through.
+            EK::Bin(BOp::LAnd | BOp::LOr, ..) => {
+                let lf = self.new_label();
+                let lend = self.new_label();
+                self.branch(e, &lf, false);
+                self.em.mov_r_imm(r, 1);
+                self.em.branch(Cond::Always, &lend);
+                self.em.label(&lf);
+                self.em.mov_r_imm(r, 0);
+                self.em.label(&lend);
+            }
+            EK::Unary(UOp::Not, x) => {
+                // Like `gen`: the operand in A, then 1 when it is zero.
+                self.gen(x);
+                let xn = self.size(&x.ty);
+                self.em.mov_a_r(2);
+                for k in 1..xn {
+                    self.em.alu_r(Alu::Orl, rr(k));
+                }
+                bool_into(self, Cond::Z, 0);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The registers a returned value of `n` bytes leaves in (R1 for a byte, R1..R3 for three
+    /// bytes, R2.. otherwise).
+    fn ret_dst(n: u32) -> Dst {
+        match n {
+            1 => Dst::Regs(vec![1]),
+            3 => Dst::Regs(vec![1, 2, 3]),
+            _ => Dst::Acc,
+        }
+    }
+
     /// Evaluate `e` into the accumulator R2.. (size of its type).
     fn gen(&mut self, e: &Expr) {
         let n = self.size(&e.ty);
@@ -1832,8 +1981,7 @@ impl<'a> Gen<'a> {
                 }
                 "__set_interrupt_state" => {
                     if let Some(a) = args.first() {
-                        self.gen(a);
-                        self.em.mov_a_r(2);
+                        self.gen_to(a, &Dst::A);
                         self.em.rrc();
                         self.em.mov_ea_c();
                     }
@@ -1980,9 +2128,7 @@ impl<'a> Gen<'a> {
                 } else {
                     self.gen(a);
                     let t = self.tmp_save(n);
-                    self.gen(b);
-                    self.em.mov_a_r(2);
-                    self.em.mov_r_a(0);
+                    self.gen_to(b, &Dst::Regs(vec![0]));
                     self.tmp_load(&t);
                     self.tmp_free(t);
                     self.shift_var(n, op == BOp::Shl, self.signed(ty));
@@ -2107,6 +2253,21 @@ impl<'a> Gen<'a> {
         }
         self.gen(a);
         let full = self.size(&a.ty);
+        // A byte or word loaded without overwriting R2/R3 can use R4/R5.
+        // Evaluating it after `a` keeps the order of the original temporary path.
+        if matches!(n, 1 | 2) && full == n && self.size(ty) == n && self.size(&b.ty) == n
+            && matches!(op, BOp::Add | BOp::Sub | BOp::And | BOp::Or | BOp::Xor) && g4_on()
+        {
+            if let Some((source, width)) = self.rhs_load_source(b, n) {
+                let place = self.place(source);
+                self.load_to(&place, width, |k| 4 + k as u8);
+                if width < n {
+                    self.em.mov_r_imm(5, 0);
+                }
+                self.bin_alu(op, n, |k| Opnd::R(rr(k)), 4);
+                return;
+            }
+        }
         let t = self.tmp_save(full.max(n));
         self.gen(b);
         self.bin_tmp_acc(op, &t, n, self.signed(ty));
@@ -2119,26 +2280,43 @@ impl<'a> Gen<'a> {
         self.tmp_free(t);
     }
 
+    /// A right operand whose load preserves R2/R3, optionally widened from an unsigned byte.
+    fn rhs_load_source<'e>(&self, e: &'e Expr, n: u32) -> Option<(&'e Expr, u32)> {
+        if let EK::Cast(x) = &e.k {
+            if n == 2 && self.size(&x.ty) == 1 && self.u.types.is_integer(&x.ty)
+                && self.u.types.is_integer(&e.ty) && !self.signed(&x.ty)
+            {
+                return self.arg_load_source(x).map(|source| (source, 1));
+            }
+        }
+        self.arg_load_source(e).map(|source| (source, n))
+    }
+
+    /// R2.. = left op right, with the right operand in consecutive registers.
+    fn bin_alu(&mut self, op: BOp, n: u32, left: impl Fn(u32) -> Opnd, right: u8) {
+        if op == BOp::Sub {
+            self.em.clr_c();
+        }
+        for k in 0..n {
+            self.mov_a_op(left(k));
+            let alu = match op {
+                BOp::Add => if k == 0 { Alu::Add } else { Alu::Addc },
+                BOp::Sub => Alu::Subb,
+                BOp::And => Alu::Anl,
+                BOp::Or => Alu::Orl,
+                _ => Alu::Xrl,
+            };
+            self.em.alu_r(alu, right + k as u8);
+            self.em.mov_r_a(rr(k));
+        }
+    }
+
     /// acc = tmp op acc.
     fn bin_tmp_acc(&mut self, op: BOp, t: &Tmp, n: u32, signed: bool) {
         match op {
             BOp::Add | BOp::Sub | BOp::And | BOp::Or | BOp::Xor => {
                 let ops = self.tmp_opnds(t);
-                if op == BOp::Sub {
-                    self.em.clr_c();
-                }
-                for k in 0..n {
-                    self.mov_a_op(ops[k as usize]);
-                    let alu = match op {
-                        BOp::Add => if k == 0 { Alu::Add } else { Alu::Addc },
-                        BOp::Sub => Alu::Subb,
-                        BOp::And => Alu::Anl,
-                        BOp::Or => Alu::Orl,
-                        _ => Alu::Xrl,
-                    };
-                    self.em.alu_r(alu, rr(k));
-                    self.em.mov_r_a(rr(k));
-                }
+                self.bin_alu(op, n, |k| ops[k as usize], 2);
             }
             BOp::Mul => match n {
                 1 => {
@@ -2466,15 +2644,14 @@ impl<'a> Gen<'a> {
                     }
                     return Place::Dptr { code: mem == Mem::Code };
                 }
-                self.gen(p);
-                if extra > 0 && extra <= 5 && matches!(mem, Mem::Xdata | Mem::XdataRom | Mem::Ixdata | Mem::Code) {
-                    self.em.mov_dir_r(&DPL, 2);
-                    self.em.mov_dir_r(&DPH, 3);
+                if extra <= 5 && matches!(mem, Mem::Xdata | Mem::XdataRom | Mem::Ixdata | Mem::Code) {
+                    self.gen_to(p, &Dst::Dptr);
                     for _ in 0..extra {
                         self.em.inc_dptr();
                     }
                     return Place::Dptr { code: mem == Mem::Code };
                 }
+                self.gen(p);
                 if extra > 0 {
                     let pn = self.size(&p.ty).min(2);
                     for k in 0..pn {
@@ -2520,8 +2697,12 @@ impl<'a> Gen<'a> {
     }
 
     fn load(&mut self, p: &Place, n: u32) {
+        self.load_to(p, n, rr);
+    }
+
+    fn load_to(&mut self, p: &Place, n: u32, dst: impl Fn(u32) -> u8) {
         match p {
-            // Four bytes from xdata: the runtime routine, which leaves DPTR on the last one.
+            // The four-byte call slot, like the default destination, is R2..R5.
             Place::Dptr { code: false } if n == 4 => self.rt("?XLOAD_R2345"),
             Place::Dptr { code } => {
                 for k in 0..n {
@@ -2531,7 +2712,7 @@ impl<'a> Gen<'a> {
                     } else {
                         self.em.movx_a_dptr();
                     }
-                    self.em.mov_r_a(rr(k));
+                    self.em.mov_r_a(dst(k));
                     if k + 1 < n {
                         self.em.inc_dptr();
                     }
@@ -2540,7 +2721,7 @@ impl<'a> Gen<'a> {
             Place::Direct(d) => {
                 for k in 0..n {
                     let dk = dir_add(d, k);
-                    self.em.mov_r_dir(rr(k), &dk);
+                    self.em.mov_r_dir(dst(k), &dk);
                 }
             }
             Place::R0 { pdata } => {
@@ -2550,7 +2731,7 @@ impl<'a> Gen<'a> {
                     } else {
                         self.em.mov_a_at_r0();
                     }
-                    self.em.mov_r_a(rr(k));
+                    self.em.mov_r_a(dst(k));
                     if k + 1 < n {
                         self.em.inc_r(0);
                     }
@@ -2570,7 +2751,7 @@ impl<'a> Gen<'a> {
                 }
                 for k in (0..n).rev() {
                     self.em.pop(&ACC);
-                    self.em.mov_r_a(rr(k));
+                    self.em.mov_r_a(dst(k));
                 }
             }
         }
@@ -2853,8 +3034,7 @@ impl<'a> Gen<'a> {
                     if let (Some(c), false) = (const_of(r), want) {
                         self.set_bit(b, c & 1 != 0);
                     } else {
-                        self.gen(r);
-                        self.em.mov_a_r(2);
+                        self.gen_to(r, &Dst::A);
                         self.em.rrc();
                         self.mov_bit_c(b);
                         if want {
@@ -2888,10 +3068,16 @@ impl<'a> Gen<'a> {
                         self.em.mov_dir_imm(&Dir::V(v + k), (c >> (8 * k)) & 0xff);
                     }
                 } else if self.is_simple_lvalue(l) || self.vreg_deref(l) {
-                    // Computing the place leaves the value in R2.. alone.
-                    self.gen(r);
-                    let p = self.place(l);
-                    self.store(&p, n, want);
+                    match self.vreg_of(l) {
+                        // A local in virtual registers (the value also stays in R2..).
+                        Some(v) if self.size(&r.ty) == n => self.gen_to(r, &Dst::V(v)),
+                        _ => {
+                            // Computing the place leaves the value in R2.. alone.
+                            self.gen(r);
+                            let p = self.place(l);
+                            self.store(&p, n, want);
+                        }
+                    }
                 } else if n <= 2 && const_of(r).is_none() && self.vreg_of(r).is_none() && self.vreg_room(n) {
                     // The order of the operands is unspecified: value first, kept in ?V.
                     self.gen(r);
@@ -3245,6 +3431,41 @@ impl<'a> Gen<'a> {
     // ================================================================== calls
 
     fn gen_call(&mut self, e: &Expr) {
+        self.gen_call_to(e, true);
+    }
+
+    /// Find a load that can write straight into its argument slot, through integer casts
+    /// that preserve the stored bytes.
+    fn arg_load_source<'e>(&self, e: &'e Expr) -> Option<&'e Expr> {
+        let direct = match &e.k {
+            EK::Local(_) => true,
+            EK::Global(g) => {
+                let global = &self.u.globals[*g];
+                match global.mem {
+                    Mem::Sfr | Mem::Bit => false,
+                    // Absolute internal RAM objects can name the register banks themselves.
+                    Mem::Data | Mem::Bdata | Mem::Idata => global.at.is_none(),
+                    _ => true,
+                }
+            }
+            EK::Member(base, _, None) => self.arg_load_source(base).is_some(),
+            EK::Deref(p) => {
+                self.vreg_of(p).is_some()
+                    && matches!(p.ty, Ty::Ptr(_, Mem::Xdata | Mem::XdataRom | Mem::Ixdata | Mem::Code))
+            }
+            EK::Cast(x) if e.ty != Ty::Bool && self.u.types.is_integer(&e.ty)
+                && self.u.types.is_integer(&x.ty) && self.size(&e.ty) == self.size(&x.ty) =>
+            {
+                return self.arg_load_source(x);
+            }
+            _ => false,
+        };
+        direct.then_some(e)
+    }
+
+    /// A call; `to_acc`: move the result into the accumulator R2.. (otherwise it stays where
+    /// the callee leaves it: R1 for a byte, R1..R3 for three bytes, R2.. otherwise).
+    fn gen_call_to(&mut self, e: &Expr, to_acc: bool) {
         let (f, args) = match &e.k {
             EK::Call(f, a) => (f, a),
             _ => return,
@@ -3265,7 +3486,7 @@ impl<'a> Gen<'a> {
         };
         if let Some(g) = direct {
             if self.plans.contains_key(&g) {
-                self.inline_call(g, args, &ft);
+                self.inline_call(g, args, &ft, to_acc);
                 return;
             }
         }
@@ -3390,6 +3611,19 @@ impl<'a> Gen<'a> {
                 }
             }
         }
+        // A trailing load can write straight into its own slot. This lets the preceding
+        // expression use its slot too, while keeping the original order of loads and calls.
+        let mut direct_loads = Vec::new();
+        if complex.len() > 1 && g1_on() {
+            while let [_, .., (i, regs)] = complex.as_slice() {
+                let a = &args[*i];
+                let Some(source) = self.arg_load_source(a).filter(|_| self.size(&a.ty) == regs.len() as u32) else {
+                    break;
+                };
+                let (_, regs) = complex.pop().unwrap();
+                direct_loads.push((a.loc, source, regs));
+            }
+        }
         let mut reg_tmps: Vec<(Tmp, Vec<u8>)> = Vec::new();
         let last_complex = complex.pop();
         for (i, regs) in &complex {
@@ -3402,14 +3636,12 @@ impl<'a> Gen<'a> {
         if let Some((i, regs)) = &last_complex {
             let a = &args[*i];
             self.cur_loc = a.loc;
-            self.gen(a);
-            for (k, r) in regs.iter().enumerate() {
-                let src = rr(k as u32);
-                if *r != src {
-                    self.em.mov_a_r(src);
-                    self.em.mov_r_a(*r);
-                }
-            }
+            self.gen_to(a, &Dst::Regs(regs.clone()));
+        }
+        for (loc, source, regs) in direct_loads.into_iter().rev() {
+            self.cur_loc = loc;
+            let place = self.place(source);
+            self.load_to(&place, regs.len() as u32, |k| regs[k as usize]);
         }
         for (t, regs) in reg_tmps.iter() {
             match t.v {
@@ -3506,12 +3738,14 @@ impl<'a> Gen<'a> {
         if matches!(ft.ret, Ty::Struct(_)) {
             self.unsupported("calling a function that returns a struct");
         }
-        self.ret_to_acc(rn);
+        if to_acc {
+            self.ret_to_acc(rn);
+        }
     }
 
     /// The body of a function inlined here: its parameters are assigned like locals, and its
     /// `return` leaves the value where a call would, then jumps past the body.
-    fn inline_call(&mut self, g: usize, args: &[Expr], ft: &FuncTy) {
+    fn inline_call(&mut self, g: usize, args: &[Expr], ft: &FuncTy, to_acc: bool) {
         let plan = self.plans[&g].clone();
         for (&p, a) in plan.params.iter().zip(args) {
             let ty = self.cur_tys[p].clone();
@@ -3536,7 +3770,9 @@ impl<'a> Gen<'a> {
         }
         self.em.comment(&format!("; icc-inline-end {}", n));
         let rn = if ft.ret == Ty::Void { 0 } else { self.size(&ft.ret) };
-        self.ret_to_acc(rn);
+        if to_acc {
+            self.ret_to_acc(rn);
+        }
     }
 
     // ================================================================== data
@@ -3835,6 +4071,20 @@ fn mov_a_neg(v: i64) -> Item {
 
 /// Cross call across the functions of the module (as the original does); `ICC_NOMODXCALL`
 /// keeps it inside each function.
+/// Step G2 of the generator plan (return values) in the generator: `ICC_NOG2` turns all of
+/// G2 off, `ICC_G2NOGEN` only this part (the exits' liveness in `opt` stays).
+fn g2_on() -> bool {
+    std::env::var_os("ICC_NOG2").is_none() && std::env::var_os("ICC_G2NOGEN").is_none()
+}
+
+fn g1_on() -> bool {
+    std::env::var_os("ICC_NOG1").is_none() && std::env::var_os("ICC_NOOPT").is_none()
+}
+
+fn g4_on() -> bool {
+    std::env::var_os("ICC_NOG4").is_none() && std::env::var_os("ICC_NOOPT").is_none()
+}
+
 fn module_xcall() -> bool {
     ["ICC_NOMODXCALL", "ICC_NOXCALL", "ICC_NOOPT"].iter().all(|v| std::env::var(v).is_err())
 }
@@ -4383,6 +4633,10 @@ impl<'a> Gen<'a> {
     /// constants, and widening casts. Multiplication of promoted unsigned bytes also keeps its
     /// low byte; their division and remainder are exact when the destination is unsigned.
     fn narrow(&self, e: &Expr, to: &Ty) -> Option<Expr> {
+        // A conversion to bool tests the whole value: it is not a truncation.
+        if matches!(to, Ty::Bool) {
+            return None;
+        }
         let ts = self.size(to);
         let mk = |k: EK| Expr { k, ty: to.clone(), loc: e.loc };
         match &e.k {

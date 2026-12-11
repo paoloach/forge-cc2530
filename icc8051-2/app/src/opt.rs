@@ -17,7 +17,7 @@ const DPH: Set = 1 << 4;
 const DPTR: Set = DPL | DPH;
 const ALL: Set = !0;
 
-fn reg(n: u8) -> Set {
+const fn reg(n: u8) -> Set {
     1 << (5 + n)
 }
 const REGS: Set = 0xFF << 5;
@@ -302,6 +302,31 @@ fn call_info(target: &str) -> Info {
     }
 }
 
+thread_local!(static RET_REGS: std::cell::Cell<Option<Set>> = const { std::cell::Cell::new(None) });
+
+const RET_ALL: Set = reg(1) | reg(2) | reg(3) | reg(4) | reg(5);
+
+/// The registers the return value of the function being optimized leaves in, from its size
+/// in bytes (0 for void; `None`: unknown, R1..R5). Set by the generator around the passes of
+/// each function; `ICC_NOG2` keeps R1..R5 (G2 in HANDOFF_OTTIMIZZAZIONI.md).
+pub fn set_ret_size(n: Option<u32>) {
+    let set = match n {
+        _ if std::env::var_os("ICC_NOG2").is_some() => None,
+        Some(0) => Some(0),
+        Some(1) => Some(reg(1)),
+        Some(2) => Some(reg(2) | reg(3)),
+        Some(3) => Some(reg(1) | reg(2) | reg(3)),
+        Some(4) => Some(reg(2) | reg(3) | reg(4) | reg(5)),
+        _ => None,
+    };
+    RET_REGS.with(|r| r.set(set));
+}
+
+/// Registers read by the function exit (the return value).
+fn ret_regs() -> Set {
+    RET_REGS.with(|r| r.get()).unwrap_or(RET_ALL)
+}
+
 fn info(it: &Item) -> Info {
     let none = Info { uses: 0, defs: 0, clob: 0, pure: false, stop: false };
     let (mnem, ops, bytes, comment) = match it {
@@ -371,14 +396,15 @@ fn info(it: &Item) -> Info {
             },
             _ => OPAQUE,
         },
-        // The epilogue: the return value (R1..R5) and the count of saved registers (R7).
-        ("LJMP", _) if ops == "?BANKED_LEAVE_XDATA" || ops == "?FUNC_LEAVE_XDATA" => Info { uses: reg(1) | reg(2) | reg(3) | reg(4) | reg(5) | reg(7), stop: true, ..none },
+        // The epilogue: the return value (R1..R5, or only its registers: `set_ret_size`) and
+        // the count of saved registers (R7).
+        ("LJMP", _) if ops == "?BANKED_LEAVE_XDATA" || ops == "?FUNC_LEAVE_XDATA" => Info { uses: ret_regs() | reg(7), stop: true, ..none },
         // End of an interrupt function: every register is restored from the frame, so only
         // the count of saved virtual registers (R7) is read.
         ("LJMP", _) if ops == "?INTERRUPT_LEAVE_XSP" => Info { uses: reg(7), stop: true, ..none },
         // Return of a function without frame.
-        ("LJMP", _) if ops == "?BRET" => Info { uses: reg(1) | reg(2) | reg(3) | reg(4) | reg(5) | DPTR, stop: true, ..none },
-        ("RET", _) => Info { uses: reg(1) | reg(2) | reg(3) | reg(4) | reg(5) | DPTR, stop: true, ..none },
+        ("LJMP", _) if ops == "?BRET" => Info { uses: ret_regs() | DPTR, stop: true, ..none },
+        ("RET", _) => Info { uses: ret_regs() | DPTR, stop: true, ..none },
         ("LJMP" | "RET" | "RETI", _) => Info { uses: ALL, stop: true, ..none },
         // Bit operations on SFRs (EA...) and into/out of the carry. Bits of B (and writes to
         // bits of A) are not tracked one by one.

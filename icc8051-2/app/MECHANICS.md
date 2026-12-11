@@ -91,6 +91,11 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
 `--place_constants=data_rom`; not present in AF.c).
 
 ## What this rebuild does differently
+The goal is code at least as small as IAR's, not IAR's exact code: IAR's listings are the
+reference for finding where we lag behind, and a form shorter than IAR's is welcome even when IAR
+never uses it (for example `CJNE A,#k` for byte comparisons), provided it wins after the outliner
+and at the link and passes the tests and the differential fuzz.
+
 - **Generated code is optimised, but not with IAR's exact choices.** Like the original, scalar
   locals and parameters whose address is never taken live in the virtual registers ?V0..
   (the most used first, up to nr_virtual_regs − 4 bytes; in functions with a 32-bit multiply,
@@ -417,6 +422,40 @@ Zero-initialised xdata: `XDATA_Z` + `REQUIRE __INIT_XDATA_Z`; initialised: `XDAT
   `tools/gen_longarea.py <seed>` generates random tests of long locals, area operations and
   `+=`/`-=` chains (125 generated tests pass against the reference, besides the 33 regression
   tests and 1,600 fuzz programs, seeds 60000 and 64000).
+- **Return values: exits read only the return registers, values built in place** (`ICC_NOG2`
+  disables all of it; `ICC_G2NOGEN` keeps only the exit liveness). The generator tells the
+  dataflow pass the return size of each function (`opt::set_ret_size`), so `?BANKED_LEAVE_XDATA`,
+  `?FUNC_LEAVE_XDATA`, `?BRET` and `RET` read nothing for void, R1 for a byte, R2/R3 for a word,
+  R1..R3 for a generic pointer and R2..R5 for a long, instead of R1..R5 always. Copies into R2
+  before an exit and dropped call results then die, and R2..R5 are free for the register
+  allocator in void and byte functions. On the generator side (`gen_to`, `byte_join_to`), a
+  one-byte value built on several paths (`?:`, comparisons, `&&`/`||`, `!`, conversion to bool)
+  is computed straight into its destination register, a 3-byte `?:` arm by arm into R1..R3, and
+  a call whose result is already where it is wanted (R1, R1..R3: `return f()`, an R1 argument)
+  is not moved through R2 (`gen_call_to`, `inline_call(.., to_acc)`). Net −2,397 bytes on the
+  GenericApp modules, −1,705 at its link and −1,659 at the MyApp link; the generator part alone is
+  −20 / −16. `narrow()` no longer narrows a conversion to `_Bool` (`(_Bool)(a & 6)` returned the
+  byte instead of 0/1; the reference compiler has the same bug, so `tests/exec/retdst.c` avoids
+  that form).
+- **Register arguments with trailing loads** (`ICC_NOG1` disables G1b). After classifying
+  arguments for a non-inlined call, the generator takes the trailing register arguments whose
+  address and load use only scratch registers and their own ABI slots. This covers locals
+  (including XDATA frame slots), globals, fields reached through a virtual-register pointer to
+  XDATA or CODE, and same-width integer casts that preserve the loaded bytes. Those arguments
+  load straight into their slots. The preceding expression can then use `gen_to` for its own
+  slot, including a nested call whose result is already there. Earlier complex arguments still
+  use temporaries. The generator keeps evaluation order, including for volatile loads, and
+  uses the general path for generic pointer dereferences, bit-fields, SFRs and absolute
+  internal RAM objects. `tests/exec/argdst.c` exercises the register slots and evaluation order.
+- **Right operand loaded into R4/R5** (`ICC_NOG4` disables G4). In the general expression path
+  for 8- and 16-bit addition, subtraction and bitwise operations, the evaluated left operand
+  stays in R2/R3 while `load_to` reads a right operand that preserves those registers. The same
+  load recognition used for G1b also handles this case, with unsigned byte-to-word extension.
+  `bin_alu` emits the arithmetic for both the register form and the temporary path. A test in
+  `tests/exec/binrhs.c` covers nested expressions, signed and unsigned sources, XDATA/CODE,
+  volatile read order and the generic-pointer fallback. The full form saves 84 bytes on the
+  GenericApp modules, 15 at its link and 14 at the MyApp link. Restricting the form to equal-width
+  loads yielded 6 and 3 extra bytes at the respective links compared with G1b.
 - The portable xlink writes the CONST segments (XDATA_ROM_C) into `-Ointel-extended,(XDATA)`:
   the differential tests now see the constants in xdata.
 - **Recoloring** (`opt::recolor`, opt-in `ICC_RECOLOR_EARLY`): webs of R0..R5 that only
