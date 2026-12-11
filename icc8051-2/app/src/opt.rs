@@ -215,11 +215,14 @@ pub fn set_call_regs(target: &str, regs: u8) {
     CALL_REGS.with(|m| *m.borrow_mut().entry(target.to_string()).or_insert(0) |= set);
 }
 
+fn is_user_call(target: &str) -> bool {
+    !target.starts_with('?') || (target.starts_with("??") && target.ends_with("::?relay"))
+}
+
 fn call_info(target: &str) -> Info {
-    let user = !target.starts_with('?') || (target.starts_with("??") && target.ends_with("::?relay"));
     let params: Set = reg(1) | reg(2) | reg(3) | reg(4) | reg(5);
     let scratch: Set = A | B | C | reg(0) | params;
-    if user {
+    if is_user_call(target) {
         // Callees read R1..R5 (and the xdata stack) and keep DPTR, R6, R7 and ?V: DPTR is
         // not read by the call, and stays live across it when used afterwards. (Calls through
         // a pointer take DPTR but go through ?CALL_IND, which is opaque.)
@@ -432,6 +435,10 @@ struct Flow {
 }
 
 fn analyze(items: &[Item]) -> Flow {
+    analyze_with(items, false)
+}
+
+fn analyze_with(items: &[Item], for_compare: bool) -> Flow {
     let n = items.len();
     let mut labels = HashMap::new();
     let mut leader = vec![false; n + 1];
@@ -441,7 +448,7 @@ fn analyze(items: &[Item]) -> Flow {
             leader[i] = true;
         }
     }
-    let info: Vec<Info> = items.iter().map(info).collect();
+    let info: Vec<Info> = items.iter().map(if for_compare { compare_info } else { info }).collect();
     for (i, it) in items.iter().enumerate() {
         if matches!(it, Item::Branch { .. }) || info[i].stop {
             leader[i + 1] = true;
@@ -466,7 +473,7 @@ fn analyze(items: &[Item]) -> Flow {
     // A.7 goes nowhere. Index of the `MOV bit,C`.
     let to_bit: Vec<Option<usize>> = (0..n)
         .map(|i| {
-            if !matches!(&items[i], Item::Ins { bytes, .. } if bytes[..] == [0x13]) {
+            if for_compare || !matches!(&items[i], Item::Ins { bytes, .. } if bytes[..] == [0x13]) {
                 return None;
             }
             let j = (i + 1..n).find(|&j| !matches!(items[j], Item::Line(_) | Item::Comment(_)))?;
@@ -502,6 +509,54 @@ fn analyze(items: &[Item]) -> Flow {
         }
     }
     Flow { info, live_out, leader }
+}
+
+/// Treat PSW reads (including parity) as reads of A and C. A C call may preserve either
+/// scratch value, so don't assume it kills a subsequent explicit read of those registers.
+fn compare_info(it: &Item) -> Info {
+    let mut x = info(it);
+    if let Item::Ins { bytes, relocs, ops, .. } = it {
+        let psw = |at| bytes.get(at) == Some(&0xd0) && !relocs.iter().any(|r| r.at == at);
+        match bytes[0] {
+            0x05 | 0x15 | 0x25 | 0x35 | 0x45 | 0x55 | 0x65 | 0x95 | 0xa6..=0xaf | 0xc0 | 0xe5 if psw(1) => {
+                x.uses |= A | C;
+            }
+            0x85 if psw(1) => x.uses |= A | C,
+            0xa2 if (0xd0..=0xd7).contains(&bytes[1]) => x.uses |= A | C,
+            0x12 if relocs.first().is_some_and(|r| matches!(&r.target, Target::Sym(s) if is_user_call(s) || s == "?CALL_IND")) => {
+                x.defs &= !(A | C);
+            }
+            // These generated epilogues have the same register inputs as ordinary returns,
+            // with A additionally holding the frame size for the variant that frees locals.
+            0x02 if ops.starts_with("?ICC_LEAVE_") || ops.starts_with("?ICC_POPDPTR_") => x.uses &= !(A | C),
+            0x02 if ops.starts_with("?ICC_FREE_") => x.uses &= !C,
+            _ => {}
+        }
+    }
+    x
+}
+
+/// Adjacent `XRL A,#k` and zero/nonzero branches where neither successor reads A or C.
+/// Keep parts with fixed relative offsets or inline control transfer untouched.
+pub(crate) fn compare_branches(items: &[Item]) -> Option<Vec<Option<u8>>> {
+    let eligible = |pair: &[Item]| match (&pair[0], &pair[1]) {
+        (Item::Ins { bytes, relocs, comment: None, .. }, Item::Branch { cond: Cond::Z | Cond::NZ, .. })
+            if bytes.len() == 2 && bytes[0] == 0x64 && relocs.is_empty() => Some(bytes[1]),
+        _ => None,
+    };
+    if !items.windows(2).any(|pair| eligible(pair).is_some()) || items.iter().any(|it| {
+        matches!(it, Item::Ins { mnem, comment, .. } if matches!(mnem.as_str(),
+            "DJNZ" | "CJNE" | "SJMP" | "AJMP" | "JB" | "JNB" | "JBC" | "JZ" | "JNZ" | "JC" | "JNC" | "JMP")
+            || mnem != "NOP" && comment.as_deref() == Some(""))
+    }) {
+        return None;
+    }
+    let flow = analyze_with(items, true);
+    let pairs = items.windows(2).enumerate().map(|(i, pair)| {
+        if flow.live_out[i + 1] & (A | C) == 0 { eligible(pair) } else { None }
+    });
+    // Index by branch, so layout can look ahead from its XRL to decide if that shrinks away.
+    Some(std::iter::once(None).chain(pairs).collect())
 }
 
 fn is_code(it: &Item) -> bool {

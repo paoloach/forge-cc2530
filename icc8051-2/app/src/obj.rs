@@ -85,6 +85,8 @@ pub struct Part {
     pub func: Option<FuncInfo>,
     /// Kept out of the module cross call (`#pragma optimize` below high, or `no_cross_call`).
     pub no_xcall: bool,
+    /// Allow the layout pass to fuse eligible comparisons in this function.
+    pub opt_comparisons: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -132,6 +134,14 @@ pub fn branch_sizes(c: Cond) -> (u32, u32) {
 /// Lay out a part: size branches (short when the target is within reach) and compute offsets.
 pub fn layout(part: &Part) -> (Vec<Placed>, u32) {
     let n = part.items.len();
+    let comparisons = if part.opt_comparisons { crate::opt::compare_branches(&part.items) } else { None };
+    let cjne = |i, long| -> Option<u8> {
+        let value = comparisons.as_ref()?.get(i).copied().flatten()?;
+        match (&part.items[i], long) {
+            (Item::Branch { cond: Cond::NZ, .. }, false) | (Item::Branch { cond: Cond::Z, .. }, true) => Some(value),
+            _ => None,
+        }
+    };
     // Start with every branch short, grow those that don't reach until stable.
     let mut long = vec![false; n];
     loop {
@@ -140,7 +150,11 @@ pub fn layout(part: &Part) -> (Vec<Placed>, u32) {
         let mut off = 0u32;
         for (i, it) in part.items.iter().enumerate() {
             offs[i] = off;
-            off += item_size(it, long[i]);
+            if cjne(i, long[i]).is_some() {
+                off += if long[i] { 6 } else { 3 };
+            } else if i + 1 == n || cjne(i + 1, long[i + 1]).is_none() {
+                off += item_size(it, long[i]);
+            }
             if let Item::Label(l) = it {
                 labels.insert(l.clone(), offs[i]);
             }
@@ -160,7 +174,7 @@ pub fn layout(part: &Part) -> (Vec<Placed>, u32) {
                         continue;
                     }
                 };
-                let from = offs[i] as i64 + 2;
+                let from = offs[i] as i64 + if cjne(i, false).is_some() { 3 } else { 2 };
                 let d = t - from;
                 if !(-128..=127).contains(&d) {
                     long[i] = true;
@@ -171,10 +185,29 @@ pub fn layout(part: &Part) -> (Vec<Placed>, u32) {
         if !changed {
             let mut out = Vec::with_capacity(n);
             for (i, it) in part.items.iter().enumerate() {
+                if i + 1 < n && cjne(i + 1, long[i + 1]).is_some() {
+                    continue;
+                }
                 match it {
                     Item::Branch { cond, target } => {
+                        let mut cond = *cond;
                         let mut o = offs[i];
-                        for item in encode_branch(*cond, target, long[i], offs[i], &labels) {
+                        if let Some(value) = cjne(i, long[i]) {
+                            let (to, disp) = if long[i] {
+                                ("$+6", 3)
+                            } else {
+                                (target.as_str(), labels[target] as i64 - (o as i64 + 3))
+                            };
+                            let item = Item::Ins {
+                                mnem: "CJNE".into(), ops: format!("A,#0x{:02x},{}", value, to),
+                                bytes: vec![0xB4, value, disp as i8 as u8], relocs: vec![], comment: None,
+                            };
+                            out.push(Placed { off: o, item });
+                            if !long[i] { continue; }
+                            o += 3;
+                            cond = Cond::Always;
+                        }
+                        for item in encode_branch(cond, target, long[i], o, &labels) {
                             let sz = item_size(&item, false);
                             out.push(Placed { off: o, item });
                             o += sz;
@@ -234,6 +267,85 @@ fn encode_branch(c: Cond, target: &str, long: bool, off: u32, labels: &std::coll
     // Inverted short jump over an LJMP.
     let (op, m) = short_op(inv(c));
     vec![Item::Ins { mnem: m.into(), ops: "$+5".into(), bytes: vec![op, 3], relocs: vec![], comment: None }, ljmp]
+}
+
+#[cfg(test)]
+mod comparison_layout_tests {
+    use super::*;
+
+    fn ins(mnem: &str, ops: &str, bytes: &[u8]) -> Item {
+        Item::Ins { mnem: mnem.into(), ops: ops.into(), bytes: bytes.to_vec(), relocs: vec![], comment: None }
+    }
+
+    fn compare(cond: Cond) -> [Item; 2] {
+        [ins("XRL", "A,#0xff", &[0x64, 0xff]), Item::Branch { cond, target: "end".into() }]
+    }
+
+    fn ret() -> Item {
+        ins("RET", "", &[0x22])
+    }
+
+    fn code(items: Vec<Item>) -> Vec<Vec<u8>> {
+        let part = Part { items, opt_comparisons: true, ..Default::default() };
+        layout(&part).0.into_iter().filter_map(|p| {
+            if let Item::Ins { bytes, .. } = p.item { Some(bytes) } else { None }
+        }).collect()
+    }
+
+    fn forward(cond: Cond, pad: u32) -> Vec<Item> {
+        let mut items = compare(cond).to_vec();
+        items.extend([Item::Space(pad, "CODE"), Item::Label("end".into()), ret()]);
+        items
+    }
+
+    #[test]
+    fn compare_displacements_and_long_forms() {
+        assert_eq!(code(forward(Cond::NZ, 127))[0], [0xb4, 0xff, 127]);
+        assert_eq!(code(forward(Cond::NZ, 128))[..3], [[0x64, 0xff].to_vec(), vec![0x60, 3], vec![0x02, 0, 0]]);
+        assert_eq!(code(forward(Cond::Z, 127))[..2], [[0x64, 0xff], [0x60, 127]]);
+        assert_eq!(code(forward(Cond::Z, 128))[..2], [[0xb4, 0xff, 3], [0x02, 0, 0]]);
+
+        let backward = |pad| {
+            let mut items = vec![Item::Label("end".into()), ret(), Item::Space(pad, "CODE")];
+            items.extend(compare(Cond::NZ));
+            items.push(ret());
+            code(items)
+        };
+        assert_eq!(backward(124)[1], [0xb4, 0xff, 0x80]);
+        assert_eq!(backward(125)[1], [0x64, 0xff]);
+
+        let mut items = forward(Cond::NZ, 124);
+        items.insert(0, Item::Branch { cond: Cond::NZ, target: "end".into() });
+        let output = code(items);
+        assert_eq!(output[0], [0x70, 127]); // Shrinking the comparison also keeps this jump short.
+        assert_eq!(output[1], [0xb4, 0xff, 124]);
+    }
+
+    #[test]
+    fn comparison_keeps_live_state_and_fixed_offsets() {
+        let reads = [
+            ins("MOV", "R2,A", &[0xfa]),
+            ins("MOV", "R2,0xd0", &[0xaa, 0xd0]),
+            ins("MOV", "C,0xd0.7", &[0xa2, 0xd7]),
+        ];
+        for read in reads {
+            for on_taken in [false, true] {
+                let mut items = forward(Cond::NZ, 0);
+                items.insert(if on_taken { 4 } else { 2 }, read.clone());
+                if !on_taken {
+                    items.insert(3, ret());
+                }
+                assert_eq!(code(items)[0], [0x64, 0xff]);
+            }
+        }
+        let mut items = forward(Cond::NZ, 0);
+        items.push(ins("DJNZ", "R0,$", &[0xd8, 0xfe]));
+        assert_eq!(code(items)[0], [0x64, 0xff]);
+
+        let mut items = forward(Cond::NZ, 0);
+        items.insert(1, Item::Label("alternate_entry".into()));
+        assert_eq!(code(items)[0], [0x64, 0xff]);
+    }
 }
 
 /// Targets of an inline `?UC_SWITCH_SPARSE` table immediately following its call.

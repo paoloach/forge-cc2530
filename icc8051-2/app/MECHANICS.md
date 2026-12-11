@@ -456,6 +456,13 @@ and at the link and passes the tests and the differential fuzz.
   volatile read order and the generic-pointer fallback. The full form saves 84 bytes on the
   GenericApp modules, 15 at its link and 14 at the MyApp link. Restricting the form to equal-width
   loads yielded 6 and 3 extra bytes at the respective links compared with G1b.
+- **Byte comparisons fused during branch layout** (`ICC_NOG7` disables G7). The pass examines
+  `XRL A,#k` immediately followed by `JNZ` or `JZ` after outlining. It considers both branch
+  successors because `CJNE` keeps the original accumulator and sets carry. The analysis treats
+  explicit PSW reads as uses of A and C and leaves parts containing fixed relative branches
+  or inline control transfer alone. A short `JNZ` can become one `CJNE`, and a long `JZ` can use
+  a `CJNE` over its `LJMP`. Both forms are sized in the same relaxation loop as other branches.
+  The existing forms cover short `JZ`, long `JNZ` and comparisons with live A or C.
 - The portable xlink writes the CONST segments (XDATA_ROM_C) into `-Ointel-extended,(XDATA)`:
   the differential tests now see the constants in xdata.
 - **Recoloring** (`opt::recolor`, opt-in `ICC_RECOLOR_EARLY`): webs of R0..R5 that only

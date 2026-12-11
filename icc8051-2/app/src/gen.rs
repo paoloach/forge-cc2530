@@ -939,6 +939,7 @@ impl<'a> Gen<'a> {
             name,
             func: Some(info),
             no_xcall: !xcall_ok,
+            opt_comparisons: optimized && std::env::var_os("ICC_NOG7").is_none(),
             ..Default::default()
         }
     }
